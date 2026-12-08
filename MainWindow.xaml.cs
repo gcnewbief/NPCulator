@@ -75,8 +75,9 @@ public partial class MainWindow : Window
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
 
-        // CLI: --autorun [--seed N] [--minutes N] [--persona name] [--only id]
-        // Auto-starts a run once the window is up — for remote/bench use.
+        // CLI: --autorun [--seed N] [--minutes N] [--loops N] [--sequence]
+        //      [--persona name] [--only id] — auto-starts a run once the
+        //      window is up, for remote/bench use.
         var args = Environment.GetCommandLineArgs();
         _onlyActivity = ArgValue(args, "--only");
         if (args.Contains("--autorun"))
@@ -86,6 +87,9 @@ public partial class MainWindow : Window
                 PersonaBox.Items.Contains(pv)) PersonaBox.SelectedItem = pv;
             if (ArgValue(args, "--minutes") is { } mv &&
                 int.TryParse(mv, out int mm)) _cfg.MaxRunMinutes = mm;
+            if (ArgValue(args, "--loops") is { } lv &&
+                int.TryParse(lv, out int ll)) _cfg.MaxLoops = ll;
+            if (args.Contains("--sequence")) _cfg.SequenceMode = true;
             Loaded += async (_, _) => await StartRun();
         }
 
@@ -260,7 +264,10 @@ public partial class MainWindow : Window
             }
 
         var last = _ctx?.Sensors.Snapshot() ?? _lastMetrics;
-        _log?.WriteSummary(_ctx?.Seed ?? 0, _cfg.Persona,
+        string mode = (_cfg.SequenceMode ? "sequence" : "weighted-random") +
+                      (_cfg.MaxLoops is { } ml ? $" · cap {ml} actions" : "") +
+                      (_cfg.MaxRunMinutes is { } mm ? $" · cap {mm}min" : "");
+        _log?.WriteSummary(_ctx?.Seed ?? 0, _cfg.Persona, mode,
             _wd?.DropCount ?? 0, _wd?.TotalDowntime ?? TimeSpan.Zero, last);
         _log?.Info($"run ended — {why}. summary in {_log.RunDir}", "teal");
 

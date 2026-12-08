@@ -20,7 +20,15 @@ public sealed class RunLogger : IDisposable
     public string RunDir { get; }
     public int ActionCount { get; private set; }
     public int FindingCount { get; private set; }
+    public int ErrorCount { get; private set; }
     public Dictionary<string, int> ActionsById { get; } = new();
+    public Dictionary<string, int> ErrorsById { get; } = new();
+    private readonly Dictionary<string, double> _secsById = new();
+    private readonly List<string> _findings = new();
+
+    // sensor aggregates across the whole run (for the report)
+    private int _mCount;
+    private double _cpuSum, _cpuMax, _ramMax, _nicMax, _tempMax = double.MinValue;
 
     private readonly StreamWriter _w;
     private readonly object _lock = new();
@@ -58,7 +66,16 @@ public sealed class RunLogger : IDisposable
         UiLine?.Invoke(level, msg);
     }
 
-    public void Metrics(Metrics m) => Emit("metrics", m);
+    public void Metrics(Metrics m)
+    {
+        Emit("metrics", m);
+        _mCount++;
+        _cpuSum += m.CpuPct;
+        _cpuMax = Math.Max(_cpuMax, m.CpuPct);
+        _ramMax = Math.Max(_ramMax, m.RamPct);
+        _nicMax = Math.Max(_nicMax, m.NicKbps);
+        if (m.CpuTempC is { } tc) _tempMax = Math.Max(_tempMax, tc);
+    }
 
     public void ActionStart(string id, string title)
     {
@@ -70,6 +87,12 @@ public sealed class RunLogger : IDisposable
     {
         ActionCount++;
         ActionsById[id] = ActionsById.GetValueOrDefault(id) + 1;
+        _secsById[id] = _secsById.GetValueOrDefault(id) + dur.TotalSeconds;
+        if (result.StartsWith("error"))
+        {
+            ErrorCount++;
+            ErrorsById[id] = ErrorsById.GetValueOrDefault(id) + 1;
+        }
         Emit("action_end", new { id, secs = Math.Round(dur.TotalSeconds, 1), result });
         if (result != "ok") UiLine?.Invoke("orange", $"  {id}: {result}");
     }
@@ -80,6 +103,7 @@ public sealed class RunLogger : IDisposable
     public void Finding(string what, string detail)
     {
         FindingCount++;
+        _findings.Add($"{what} — {detail}");
         Emit("finding", new { what, detail });
         UiLine?.Invoke("red", $"FAULT {what} — {detail}");
     }
@@ -91,13 +115,13 @@ public sealed class RunLogger : IDisposable
     }
 
     /// <summary>Final summary — call once when the run ends.</summary>
-    public void WriteSummary(int seed, string persona,
+    public void WriteSummary(int seed, string persona, string mode,
         int nicDrops, TimeSpan nicDowntime, Metrics last)
     {
         Emit("summary", new { actions = ActionCount, findings = FindingCount });
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"NPCulator run {_started:yyyy-MM-dd HH:mm:ss} → {DateTime.Now:HH:mm:ss}");
-        sb.AppendLine($"seed {seed}   persona {persona}");
+        sb.AppendLine($"seed {seed}   persona {persona}   mode {mode}");
         sb.AppendLine($"uptime {DateTime.Now - _started:hh\\:mm\\:ss}   actions {ActionCount}   findings {FindingCount}");
         foreach (var kv in ActionsById.OrderByDescending(k => k.Value))
             sb.AppendLine($"  {kv.Key,-16} × {kv.Value}");
@@ -105,6 +129,70 @@ public sealed class RunLogger : IDisposable
         sb.AppendLine($"last metrics: cpu {last.CpuPct}%  ram {last.RamPct}%  " +
                       $"diskfree {last.DiskFreeGb}GB  batt {last.BatteryPct}%  nic {last.NicKbps}kB/s");
         File.WriteAllText(Path.Combine(RunDir, "summary.txt"), sb.ToString());
+        WriteReport(seed, persona, mode, nicDrops, nicDowntime);
+    }
+
+    /// <summary>Diagnostic certificate — a print/hand-off friendly stability
+    /// verdict for the bench ticket: machine, run shape, per-activity results,
+    /// sensor extremes, every finding, and a PASS/ATTENTION/FAIL verdict.
+    /// Also emitted as report.json for tooling.</summary>
+    private void WriteReport(int seed, string persona, string mode, int nicDrops, TimeSpan nicDowntime)
+    {
+        var end = DateTime.Now;
+        var up = end - _started;
+        string verdict = FindingCount > 0 ? "FAIL — findings recorded"
+                       : ErrorCount > 0 ? "ATTENTION — activity errors"
+                       : "PASS — stable";
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("==============================================================");
+        sb.AppendLine(" NPCULATOR — SOAK DIAGNOSTIC REPORT");
+        sb.AppendLine("==============================================================");
+        sb.AppendLine($" run        {_started:yyyy-MM-dd HH:mm:ss} → {end:HH:mm:ss}   ({up:hh\\:mm\\:ss})");
+        sb.AppendLine($" seed       {seed}      persona {persona}   mode {mode}");
+        sb.AppendLine($" machine    {Environment.MachineName} · {Environment.OSVersion} · " +
+                      $"{Environment.ProcessorCount} cores");
+        sb.AppendLine($" verdict    {verdict}");
+        sb.AppendLine("--------------------------------------------------------------");
+        sb.AppendLine($" actions    {ActionCount} run · {ErrorCount} errors · {FindingCount} findings");
+        foreach (var kv in ActionsById.OrderByDescending(k => k.Value))
+        {
+            int errs = ErrorsById.GetValueOrDefault(kv.Key);
+            sb.AppendLine($"   {kv.Key,-14} ×{kv.Value,-3} {_secsById[kv.Key],6:0}s total" +
+                          (errs > 0 ? $"   {errs} ERR" : "   ok"));
+        }
+        double cpuAvg = Math.Max(0, _mCount > 0 ? _cpuSum / _mCount : 0);
+        sb.AppendLine("--------------------------------------------------------------");
+        sb.AppendLine($" sensors    cpu avg {cpuAvg:0}% max {_cpuMax:0}% · ram max {_ramMax:0}% · " +
+                      $"nic peak {_nicMax:0}kB/s" +
+                      (_tempMax > double.MinValue ? $" · cpu temp max {_tempMax:0}°C" : ""));
+        sb.AppendLine($" nic        {nicDrops} drops · downtime {nicDowntime:hh\\:mm\\:ss}");
+        sb.AppendLine($" findings   {(_findings.Count == 0 ? "none" : "")}");
+        foreach (var f in _findings) sb.AppendLine($"   ! {f}");
+        sb.AppendLine("==============================================================");
+        File.WriteAllText(Path.Combine(RunDir, "report.txt"), sb.ToString());
+
+        var json = JsonSerializer.Serialize(new
+        {
+            verdict,
+            started = _started, ended = end, uptimeSeconds = up.TotalSeconds,
+            seed, persona, mode,
+            machine = Environment.MachineName, os = Environment.OSVersion.ToString(),
+            cores = Environment.ProcessorCount,
+            actions = ActionCount, errors = ErrorCount, findings = FindingCount,
+            byActivity = ActionsById.ToDictionary(k => k.Key,
+                k => new { count = k.Value, secs = Math.Round(_secsById[k.Key], 1),
+                           errors = ErrorsById.GetValueOrDefault(k.Key) }),
+            sensors = new
+            {
+                cpuAvgPct = Math.Round(cpuAvg, 1), cpuMaxPct = Math.Round(_cpuMax, 1),
+                ramMaxPct = Math.Round(_ramMax, 1), nicPeakKbps = Math.Round(_nicMax, 1),
+                cpuTempMaxC = _tempMax > double.MinValue ? Math.Round(_tempMax, 1) : (double?)null,
+            },
+            nic = new { drops = nicDrops, downtimeSecs = nicDowntime.TotalSeconds },
+            findingList = _findings,
+        }, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(Path.Combine(RunDir, "report.json"), json);
     }
 
     public void Dispose()

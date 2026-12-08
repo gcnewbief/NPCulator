@@ -50,8 +50,14 @@ public sealed class Scheduler
 
         var metricsEvery = TimeSpan.FromSeconds(Math.Max(10, _ctx.Cfg.MetricsIntervalSec));
         var nextMetrics = DateTime.MinValue;
+        bool seq = _ctx.Cfg.SequenceMode;
+        int loops = 0;
+        _ctx.Log.Info(seq ? "mode: sequence (constant loop, in order)"
+                          : "mode: weighted random (seeded)", "dim");
+        if (_ctx.Cfg.MaxLoops is { } ml) _ctx.Log.Info($"loop cap: {ml} actions", "dim");
 
-        while (!ct.IsCancellationRequested)
+        while (!ct.IsCancellationRequested &&
+               (_ctx.Cfg.MaxLoops is null || loops < _ctx.Cfg.MaxLoops))
         {
             if (DateTime.Now >= nextMetrics)
             {
@@ -59,7 +65,7 @@ public sealed class Scheduler
                 nextMetrics = DateTime.Now + metricsEvery;
             }
 
-            var a = Pick(persona);
+            var a = seq ? _acts[loops % _acts.Count] : Pick(persona);
             _ctx.Status($"NPC: {a.Title}");
             _ctx.Log.ActionStart(a.Id, a.Title);
             var sw = Stopwatch.StartNew();
@@ -79,6 +85,7 @@ public sealed class Scheduler
                 _ctx.Log.Finding($"activity {a.Id} threw", ex.Message);
             }
             _lastId = a.Id;
+            loops++;
 
             int think = _ctx.Rng.Next(persona.ThinkMinMs, persona.ThinkMaxMs);
             await _ctx.SleepAsync(think, ct);

@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
-using System.Windows.Threading;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
@@ -21,22 +20,35 @@ namespace NPCulator.Overlay;
 /// </summary>
 public sealed class HoloWindow : Window
 {
-    private const int W = 720, H = 460;
+    private const int W = 720, H = 460, Side = 190;
 
     private readonly Viewport3D _vp = new();
     private readonly ModelVisual3D _spin = new();       // rotating core group
     private readonly ModelVisual3D _ring1 = new();
     private readonly ModelVisual3D _ring2 = new();
+    private readonly ModelVisual3D _wave = new();       // spectral wave band
+    private readonly AxisAngleRotation3D _spinRot, _ring1Rot, _ring2Rot;
     private readonly PerspectiveCamera _cam;
     private readonly TextBlock _hud = new();
+    private readonly TextBlock _tLat = new();
+    private readonly TextBlock _tLon = new();
+    private readonly TextBlock _tRot = new();
+    private readonly TextBlock _tOrb = new();
+    private readonly TextBlock _tVel = new();
+    private readonly TextBlock _tAlt = new();
+    private readonly TextBlock _tSync = new();
+    private readonly SolidColorBrush _waveBrush =
+        new(Color.FromRgb(0xff, 0x20, 0x20));
     private readonly Random _rng;
     private double _angle, _camOrbit, _pulse;
+    private double _waveLon, _waveLat = -35, _waveDir = 1;
+    private int _orbits;
 
     public HoloWindow(int seed)
     {
         _rng = new Random(seed);
         Title = "HoloSim — AI core";
-        Width = W; Height = H;
+        Width = W + Side; Height = H;
         ResizeMode = ResizeMode.CanMinimize;
         Background = new SolidColorBrush(Color.FromRgb(0x04, 0x08, 0x06));
 
@@ -52,6 +64,14 @@ public sealed class HoloWindow : Window
             new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xe6, 0x76))));
         sphereMat.Children.Add(new SpecularMaterial(Brushes.White, 40));
         _spin.Content = new GeometryModel3D(Sphere(2.0, 48, 32), sphereMat);
+        // rotations driven by DoubleAnimation (compositor-clock, jitter-free)
+        // — each body gets its own period/direction
+        _spinRot = new AxisAngleRotation3D(new Vector3D(0.2, 1, 0.1), 0);
+        _spin.Transform = new RotateTransform3D(_spinRot);
+        _ring1Rot = new AxisAngleRotation3D(new Vector3D(1, 0.35, 0), 0);
+        _ring1.Transform = new RotateTransform3D(_ring1Rot);
+        _ring2Rot = new AxisAngleRotation3D(new Vector3D(0.3, 0, 1), 0);
+        _ring2.Transform = new RotateTransform3D(_ring2Rot);
 
         // two tilted ring tori, teal
         var ringMat = new MaterialGroup();
@@ -60,11 +80,16 @@ public sealed class HoloWindow : Window
         ringMat.Children.Add(new EmissiveMaterial(
             new SolidColorBrush(Color.FromArgb(0x44, 0x69, 0xf0, 0xae))));
         _ring1.Content = new GeometryModel3D(Torus(3.1, 0.09, 72, 8), ringMat);
-        _ring1.Transform = new RotateTransform3D(
-            new AxisAngleRotation3D(new Vector3D(1, 0, 0), 68));
         _ring2.Content = new GeometryModel3D(Torus(3.8, 0.06, 72, 8), ringMat);
-        _ring2.Transform = new RotateTransform3D(
-            new AxisAngleRotation3D(new Vector3D(0, 0, 1), 52));
+
+        // spectral wave band — a partial torus riding the sphere surface;
+        // travels around the planet and cycles hue as it goes
+        var waveMat = new MaterialGroup();
+        waveMat.Children.Add(new DiffuseMaterial(_waveBrush));
+        waveMat.Children.Add(new EmissiveMaterial(_waveBrush));
+        _wave.Content = new GeometryModel3D(
+            WaveFront(2.02, 0.30, 0.55, 1.6, 56, 16), waveMat)
+        { BackMaterial = waveMat };
 
         var scene = new Model3DGroup();
         scene.Children.Add(new AmbientLight(Color.FromRgb(0x18, 0x2a, 0x1e)));
@@ -92,9 +117,12 @@ public sealed class HoloWindow : Window
         _vp.Children.Add(_spin);
         _vp.Children.Add(_ring1);
         _vp.Children.Add(_ring2);
+        _vp.Children.Add(_wave);
         _vp.Camera = _cam;
 
         var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Side) });
         grid.Children.Add(_vp);
         // HUD chrome — plain overlay text, no 3D cost
         _hud.Foreground = new SolidColorBrush(Color.FromRgb(0x00, 0xe6, 0x76));
@@ -113,19 +141,46 @@ public sealed class HoloWindow : Window
             RenderTransform = new TranslateTransform(),
         };
         grid.Children.Add(scan);
+        grid.Children.Add(SidePanel());
         Content = grid;
 
-        var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        // CompositionTarget.Rendering fires once per render frame, synced to
+        // vsync — much smoother than a DispatcherTimer (which jitters).
+        // All motion is delta-time based so speed is frame-rate independent.
+        TimeSpan last = TimeSpan.Zero;
         double t = 0;
-        tick.Tick += (_, _) =>
+        EventHandler onRender = (_, args) =>
         {
-            t += 0.016; _angle += 0.7; _camOrbit += 0.25; _pulse = Math.Sin(t * 3);
-            _spin.Transform = new RotateTransform3D(
-                new AxisAngleRotation3D(new Vector3D(0.2, 1, 0.1), _angle));
-            _ring1.Transform = new RotateTransform3D(
-                new AxisAngleRotation3D(new Vector3D(1, 0.35, 0), 68 + _angle * 1.6));
-            _ring2.Transform = new RotateTransform3D(
-                new AxisAngleRotation3D(new Vector3D(0.3, 0, 1), 52 - _angle * 1.1));
+            var e = (RenderingEventArgs)args;
+            double dt = last == TimeSpan.Zero ? 0.016
+                : Math.Min((e.RenderingTime - last).TotalSeconds, 0.05);
+            last = e.RenderingTime;
+            t += dt;
+            _angle += 42 * dt; _camOrbit += 15 * dt; _pulse = Math.Sin(t * 3);
+
+            // wave band: travels around the sphere (longitude) while its
+            // latitude drifts pole-to-pole; hue sweeps the spectrum
+            _waveLon += 108 * dt;
+            _waveLat += 13 * dt * _waveDir;
+            if (_waveLat > 55 || _waveLat < -55) _waveDir *= -1;
+            if (_waveLon >= 360) { _waveLon -= 360; _orbits++; }
+            _wave.Transform = new Transform3DGroup
+            {
+                Children =
+                {
+                    new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 0, 1), _waveLat)),
+                    new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 1, 0), _waveLon)),
+                }
+            };
+            _waveBrush.Color = Hsv((_waveLon * 2 + _angle) % 360, 0.9, 1.0);
+
+            _tLat.Text = $"{_waveLat:+00.0;-00.0}°";
+            _tLon.Text = $"{_waveLon:000.0}°";
+            _tRot.Text = $"{_angle % 360:000.0}°";
+            _tOrb.Text = $"{_orbits} ({(t / 6):0} rev)";
+            _tVel.Text = $"{(0.73 + Math.Sin(t * 1.3) * 0.06):0.00} rad/s";
+            _tAlt.Text = $"{(2120 + Math.Sin(t * 0.7) * 40):0} km";
+            _tSync.Text = $"{(97 + Math.Sin(t * 0.9) * 2.4):0.0}%";
             double cr = 9 + Math.Sin(t * 0.4) * 1.2;
             _cam.Position = new Point3D(
                 Math.Sin(_camOrbit * 0.02 * 60) * cr * 0.35, Math.Sin(t * 0.23) * 1.6, cr);
@@ -134,8 +189,21 @@ public sealed class HoloWindow : Window
             _hud.Text = $"AI CORE // SIM {(_angle * 10 % 99999):00000}\n" +
                         $"render {W}×{H}  core {(_pulse * 50 + 50):00}%";
         };
-        tick.Start();
+        CompositionTarget.Rendering += onRender;
+        Closed += (_, _) => CompositionTarget.Rendering -= onRender;
+
+        // continuous spins on the compositor clock — period per body, opposite
+        // directions for the two rings, so motion never depends on frame rate
+        BeginSpin(_spinRot, 0, 360, 11.0);
+        BeginSpin(_ring1Rot, 0, 360, 7.5);
+        BeginSpin(_ring2Rot, 360, 0, 12.0);
     }
+
+    private static void BeginSpin(AxisAngleRotation3D rot, double from, double to, double secs) =>
+        rot.BeginAnimation(AxisAngleRotation3D.AngleProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(from, to,
+                new Duration(TimeSpan.FromSeconds(secs)))
+            { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
 
     /// <summary>Procedural planet texture: dark green base, horizontal
     /// energy bands, scattered data flecks, cyan glow at the poles.</summary>
@@ -168,6 +236,104 @@ public sealed class HoloWindow : Window
         bmp.WritePixels(new Int32Rect(0, 0, w, h), px, w * 4, 0);
         bmp.Freeze();
         return bmp;
+    }
+
+    /// <summary>Right-hand telemetry column — fake live readouts that update
+    /// with the sim (wave lat/lon, rotation, orbits, velocity, altitude).</summary>
+    private Grid SidePanel()
+    {
+        var panel = new Grid();
+        Grid.SetColumn(panel, 1);
+        panel.Background = new SolidColorBrush(Color.FromRgb(0x07, 0x10, 0x0a));
+
+        var border = new System.Windows.Shapes.Rectangle
+        {
+            Width = 1,
+            Fill = new SolidColorBrush(Color.FromRgb(0x1d, 0x2b, 0x1d)),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+        };
+        panel.Children.Add(border);
+
+        var stack = new StackPanel { Margin = new Thickness(14, 12, 10, 0) };
+        var head = new TextBlock
+        {
+            Text = "TELEMETRY",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x69, 0xf0, 0xae)),
+            FontFamily = new FontFamily("Consolas"), FontSize = 12,
+            FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10),
+        };
+        stack.Children.Add(head);
+
+        (string label, TextBlock val)[] rows =
+        {
+            ("WAVE LAT", _tLat), ("WAVE LON", _tLon),
+            ("CORE ROT", _tRot), ("ORBITS", _tOrb),
+            ("ANG VEL", _tVel), ("WAVE ALT", _tAlt), ("SYNC", _tSync),
+        };
+        foreach (var (label, val) in rows)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = label,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x6f, 0x8f, 0x76)),
+                FontFamily = new FontFamily("Consolas"), FontSize = 10,
+            });
+            val.Foreground = new SolidColorBrush(Color.FromRgb(0x00, 0xe6, 0x76));
+            val.FontFamily = new FontFamily("Consolas");
+            val.FontSize = 14;
+            val.Margin = new Thickness(0, 0, 0, 8);
+            stack.Children.Add(val);
+        }
+        panel.Children.Add(stack);
+        return panel;
+    }
+
+    /// <summary>Breaking-wave sheet — an arc front spanning arcRad of the
+    /// planet's circumference. The cross-section rises off the surface and
+    /// curls forward over itself (~240° hook), reading as a cresting wave
+    /// rolling around the sphere, not a tube. The arc lies in the XZ plane;
+    /// tilt+spin transforms make it travel the planet and drift latitude.</summary>
+    private static MeshGeometry3D WaveFront(double r0, double curl, double lean,
+        double arcRad, int seg, int steps)
+    {
+        var m = new MeshGeometry3D();
+        for (int i = 0; i <= seg; i++)
+        {
+            double u = arcRad * (i / (double)seg - 0.5);          // centred on u=0
+            var radial = new Vector3D(Math.Cos(u), 0, Math.Sin(u));
+            var travel = new Vector3D(-Math.Sin(u), 0, Math.Cos(u));
+            for (int j = 0; j <= steps; j++)
+            {
+                double s = j / (double)steps;
+                double phi = s * 4.2;                             // ~240° hook
+                double rho = curl * (1 - 0.35 * s);
+                double fwd = Math.Sin(phi) * rho + lean * s * s;  // curl + lean
+                double up = (1 - Math.Cos(phi)) * rho + s * 0.22; // rise off surface
+                var p = radial * (r0 + 0.02 + up) + travel * fwd;
+                m.Positions.Add(new Point3D(p.X, p.Y, p.Z));
+                m.Normals.Add(radial);
+            }
+        }
+        for (int i = 0; i < seg; i++)
+            for (int j = 0; j < steps; j++)
+            {
+                int a = i * (steps + 1) + j, b = a + steps + 1;
+                m.TriangleIndices.Add(a); m.TriangleIndices.Add(b); m.TriangleIndices.Add(a + 1);
+                m.TriangleIndices.Add(a + 1); m.TriangleIndices.Add(b); m.TriangleIndices.Add(b + 1);
+            }
+        return m;
+    }
+
+    /// <summary>HSV→RGB for the spectral wave (h 0-360, s/v 0-1).</summary>
+    private static Color Hsv(double h, double s, double v)
+    {
+        double c = v * s, x = c * (1 - Math.Abs(h / 60 % 2 - 1)), m = v - c;
+        var (r, g, b) = h switch
+        {
+            < 60 => (c, x, 0.0), < 120 => (x, c, 0.0), < 180 => (0.0, c, x),
+            < 240 => (0.0, x, c), < 300 => (x, 0.0, c), _ => (c, 0.0, x),
+        };
+        return Color.FromRgb((byte)((r + m) * 255), (byte)((g + m) * 255), (byte)((b + m) * 255));
     }
 
     private static MeshGeometry3D Sphere(double r, int seg, int rings)

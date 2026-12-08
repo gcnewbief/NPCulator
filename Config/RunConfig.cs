@@ -16,6 +16,10 @@ public sealed class RunConfig
     public int? Seed { get; set; }                 // null = fresh seed each run
     public string Persona { get; set; } = "office";
     public int? MaxRunMinutes { get; set; }        // null = until STOP
+    public int? MaxLoops { get; set; }             // null = no action-count cap
+    public bool SequenceMode { get; set; }         // true = cycle activities in
+                                                 // fixed order (constant loop),
+                                                 // false = weighted random
 
     // ---- behaviour toggles ----
     public bool PauseOnHumanInput { get; set; } = true;

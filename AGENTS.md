@@ -67,7 +67,8 @@ Drivers/    Native.cs (all P/Invoke), InputDriver (SendInput w/ typos+cadence),
             close), LibreOffice, CraftApps
 Net/        FakeNet (HttpListener loopback fake sites), ConnectivityWatchdog
 Sensors/    Monitor (CPU/RAM/disk/batt/NIC), EventTail (Event Log fault poll)
-Logging/    RunLogger (events.jsonl + screenshots + summary.txt), Screenshot
+Logging/    RunLogger (events.jsonl + screenshots + summary.txt +
+            report.txt/report.json diagnostic cert), Screenshot
 Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip
 ```
 
@@ -114,6 +115,18 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip
   but the flag is the reliable discriminator).
 - `--only <activity-id>` forces a single activity (repeat penalty off) —
   e.g. `--autorun --only craft --minutes 10` for a targeted soak.
+- Default pick is **seeded weighted random** (persona weights + repeat
+  penalty). `--sequence` switches to a constant loop through the activity
+  list in order; `--loops N` stops the run after N actions (either mode).
+  Run end writes `report.txt` + `report.json` — a stability cert with
+  verdict (PASS/ATTENTION/FAIL), per-activity counts/secs/errors, sensor
+  extremes, NIC drops and the findings list.
+- WPF windows owned by the app (PongWindow, HoloWindow) must be created/
+  read/closed on the **UI Dispatcher** — touching `WindowInteropHelper`
+  or WPF properties from the scheduler thread throws "different thread
+  owns it". Continuous spins use `DoubleAnimation` on `AxisAngleRotation3D`
+  (compositor clock, no jitter); per-frame tweaks use
+  `CompositionTarget.Rendering` with delta-time, not `DispatcherTimer`.
 - Debug builds look for `craft\`/`player\`/`assets\` beside the exe, but
   those live in `payload\` — junction them into
   `bin\Debug\net10.0-windows\win-x64\` (PowerShell `New-Item -ItemType
