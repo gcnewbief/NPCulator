@@ -1,12 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
+using Point = System.Windows.Point;
 using SolidColorBrush = System.Windows.Media.SolidColorBrush;
 
 namespace NPCulator.Overlay;
@@ -41,10 +43,11 @@ public sealed class HoloWindow : Window
         _cam = new PerspectiveCamera(new Point3D(0, 0, 9),
             new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 55);
 
-        // green emissive sphere — the "core"
+        // green emissive sphere — the "core", with a procedural texture so
+        // the rotation reads as a planet with surface detail
+        var texBrush = new ImageBrush(CoreTexture(_rng));
         var sphereMat = new MaterialGroup();
-        sphereMat.Children.Add(new DiffuseMaterial(
-            new SolidColorBrush(Color.FromRgb(0x00, 0x99, 0x50))));
+        sphereMat.Children.Add(new DiffuseMaterial(texBrush));
         sphereMat.Children.Add(new EmissiveMaterial(
             new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xe6, 0x76))));
         sphereMat.Children.Add(new SpecularMaterial(Brushes.White, 40));
@@ -134,6 +137,39 @@ public sealed class HoloWindow : Window
         tick.Start();
     }
 
+    /// <summary>Procedural planet texture: dark green base, horizontal
+    /// energy bands, scattered data flecks, cyan glow at the poles.</summary>
+    private static BitmapSource CoreTexture(Random rng)
+    {
+        const int w = 512, h = 256;
+        var px = new byte[w * h * 4]; // BGRA
+        for (int y = 0; y < h; y++)
+        {
+            double v = y / (double)h;
+            double band = Math.Sin(y * 0.11) * 0.5 + Math.Sin(y * 0.031) * 0.5;
+            double polar = Math.Pow(Math.Abs(v - 0.5) * 2, 3); // glow at poles
+            for (int x = 0; x < w; x++)
+            {
+                int i = (y * w + x) * 4;
+                int g = 60 + (int)(band * 70) + rng.Next(28);
+                int b = 30 + (int)(band * 30) + (int)(polar * 90) + rng.Next(14);
+                int r_ = 8 + (int)(polar * 60);
+                // sparse "data flecks" — bright cyan/white dots
+                if (rng.NextDouble() < 0.012) { g = 230; b = 255; r_ = 180; }
+                // thin bright energy lines
+                if (band > 0.82) { g = Math.Min(g + 90, 255); }
+                px[i] = (byte)Math.Min(b, 255);       // B
+                px[i + 1] = (byte)Math.Min(g, 255);   // G
+                px[i + 2] = (byte)Math.Min(r_, 255);  // R
+                px[i + 3] = 255;                      // A
+            }
+        }
+        var bmp = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
+        bmp.WritePixels(new Int32Rect(0, 0, w, h), px, w * 4, 0);
+        bmp.Freeze();
+        return bmp;
+    }
+
     private static MeshGeometry3D Sphere(double r, int seg, int rings)
     {
         var m = new MeshGeometry3D();
@@ -148,6 +184,7 @@ public sealed class HoloWindow : Window
                                     r * Math.Sin(ph) * Math.Sin(th));
                 m.Positions.Add(p);
                 m.Normals.Add(new Vector3D(p.X / r, p.Y / r, p.Z / r));
+                m.TextureCoordinates.Add(new Point(x / (double)seg, y / (double)rings));
             }
         }
         for (int y = 0; y < rings; y++)
