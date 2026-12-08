@@ -1,12 +1,16 @@
+using System.Diagnostics;
 using System.IO;
 using NPCulator.Engine;
 
 namespace NPCulator.Activities;
 
 /// <summary>
-/// Play a bundled test video in the default handler — exercises the media
-/// engine/GPU decode path. Looks for assets\test-video.* next to the exe,
-/// then RunConfig.VideoPath. Skips cleanly when no video is bundled.
+/// Play a bundled test video — exercises the media engine/GPU decode path.
+/// Prefers the bundled portable player (player\mpv.exe, fetched by
+/// fetch-craft.py) so bench machines don't need a codec-aware default app;
+/// falls back to ShellOpen (file association) when mpv isn't bundled.
+/// Video: assets\test-video.* next to the exe, or RunConfig.VideoPath.
+/// Skips cleanly when no video is found.
 /// </summary>
 public sealed class VideoActivity : IActivity
 {
@@ -24,15 +28,30 @@ public sealed class VideoActivity : IActivity
             return;
         }
 
-        var p = ctx.Track(Drivers.Proc.ShellOpen(file));
+        string? player = FindPlayer();
+        Process? p;
+        if (player is not null)
+        {
+            ctx.Log.Info($"video: playing {Path.GetFileName(file)} in mpv", "dim");
+            var psi = new ProcessStartInfo(player,
+                $"--title=\"NPC video\" --loop=inf \"{file}\"")
+            { UseShellExecute = false };
+            p = ctx.Track(Process.Start(psi));
+        }
+        else
+        {
+            ctx.Log.Info($"video: no bundled player — opening {Path.GetFileName(file)} with association",
+                "dim");
+            p = ctx.Track(Drivers.Proc.ShellOpen(file));
+        }
         if (p is null) { ctx.Log.Info("video open failed", "orange"); return; }
 
         var hwnd = await Drivers.Proc.WaitMainWindowAsync(p, 8000, ct);
         if (hwnd != IntPtr.Zero)
         {
             Drivers.Proc.Focus(hwnd);
-            if (ctx.Rng.NextDouble() < 0.3)   // sometimes "goes fullscreen"
-                await ctx.Input.KeyAsync(0x20, ct);   // space toggles play in most players — harmless either way
+            if (ctx.Rng.NextDouble() < 0.3)   // sometimes "goes fullscreen" (mpv f) or toggles play
+                await ctx.Input.KeyAsync((ushort)(ctx.Rng.Next(2) == 0 ? 0x20 : 0x46), ct); // space or f
         }
 
         int watch = ctx.Rng.Next(25_000, 140_000);
@@ -40,6 +59,12 @@ public sealed class VideoActivity : IActivity
         await ctx.SleepAsync(watch, ct);
         await Drivers.Proc.CloseGracefullyAsync(p);
         ctx.Spawned.Remove(p);
+    }
+
+    private static string? FindPlayer()
+    {
+        string p = Path.Combine(AppContext.BaseDirectory, "player", "mpv.exe");
+        return File.Exists(p) ? p : null;
     }
 
     private static string? FindVideo(NpcContext ctx)

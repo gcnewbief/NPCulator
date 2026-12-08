@@ -112,6 +112,49 @@ def fetch_pawnio():
     print(f"pawnio: {rel['tag_name']} ready")
 
 
+def fetch_mpv():
+    """Portable mpv player -> payload\\player\\. Bundled so video playback
+    doesn't depend on the bench machine's codecs or default player.
+    Shinchiro's build ships as .7z — extracted with the inbox bsdtar."""
+    dest = os.path.join(HERE, "payload", "player")
+    req = urllib.request.Request(
+        "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest",
+        headers={"Accept": "application/vnd.github+json",
+                 "User-Agent": "NPCulator-fetch"})
+    if TOKEN:
+        req.add_header("Authorization", f"Bearer {TOKEN}")
+    rel = json.loads(urllib.request.urlopen(req, timeout=20).read())
+    marker = os.path.join(dest, ".version")
+    if os.path.exists(marker) and open(marker).read().strip() == rel["tag_name"]:
+        print(f"mpv: already at {rel['tag_name']}")
+        return
+    asset = next(a for a in rel["assets"]
+                 if a["name"].startswith("mpv-x86_64-") and a["name"].endswith(".7z"))
+    tmp = os.path.join(dest, "mpv.7z")
+    os.makedirs(dest, exist_ok=True)
+    print(f"mpv: downloading {asset['name']} ...")
+    req = urllib.request.Request(asset["browser_download_url"],
+                                 headers={"User-Agent": "NPCulator-fetch"})
+    if TOKEN:
+        req.add_header("Authorization", f"Bearer {TOKEN}")
+    with urllib.request.urlopen(req, timeout=300) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f)
+    print("mpv: extracting ...")
+    tar = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                       "System32", "tar.exe")
+    subprocess.run([tar, "-xf", tmp, "-C", dest], check=True)
+    # keep just the player bits
+    for junk in ("doc", "installer", "mpv-register.bat", "mpv-unregister.bat",
+                 "updater.bat", tmp):
+        p = os.path.join(dest, junk)
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        elif os.path.exists(p):
+            os.remove(p)
+    open(marker, "w").write(rel["tag_name"] + "\n")
+    print(f"mpv: {rel['tag_name']} ready")
+
+
 def notice():
     os.makedirs(PAYLOAD, exist_ok=True)
     with open(os.path.join(PAYLOAD, "NOTICE.txt"), "w") as f:
@@ -122,11 +165,17 @@ def notice():
                 "\n"
                 "..\\pawnio\\PawnIO_setup.exe is the PawnIO driver installer\n"
                 "(https://github.com/namazso/PawnIO.Setup) used for hardware\n"
-                "temperature sensors — installed only with operator consent.\n")
+                "temperature sensors — installed only with operator consent.\n"
+                "\n"
+                "..\\player\\mpv.exe is the mpv media player (GPL-2.0,\n"
+                "https://mpv.io, shinchiro's winbuild) — bundled so video\n"
+                "playback never depends on bench-machine codecs.\n"
+                "..\\assets\\test-video.* is the clip it plays.\n")
 
 
 if __name__ == "__main__":
     for a in sys.argv[1:] or APPS:
         fetch(a)
     fetch_pawnio()
+    fetch_mpv()
     notice()

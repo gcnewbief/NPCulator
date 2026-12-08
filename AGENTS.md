@@ -21,16 +21,20 @@ gcnewbief/NPCulator --private` first if so). When `publish\craft\` exists,
 release.py ships `NPCulator.zip` (exe + payload) instead of the bare exe.
 Git identity via `-c user.name/-c user.email` flags — no global identity.
 
-## Bundled payload (craft apps + PawnIO)
+## Bundled payload (craft apps + PawnIO + mpv)
 
 `py fetch-craft.py` pulls the latest **stable** `-windows-x64-portable.zip`
 for wordcraft + gridcraft + cadcraft from storytold releases into
 `payload\craft\<app>\` (gitignored; ~310 MB zips, ~700 MB extracted), plus
-the PawnIO installer (namazso/PawnIO.Setup, ~3 MB) into `payload\pawnio\`.
-csproj ships the whole `payload\` tree next to the exe (`publish\craft\`,
-`publish\pawnio\`) — **`ExcludeFromSingleFile="true"` is load-bearing**:
-without it Content items get packed INTO the apphost bundle and the exe
-bloats to ~375 MB.
+the PawnIO installer (namazso/PawnIO.Setup, ~3 MB) into `payload\pawnio\`,
+and portable **mpv** (shinchiro/mpv-winbuild-cmake, ~35 MB 7z → ~122 MB)
+into `payload\player\` — extracted via inbox `System32\tar.exe` (bsdtar
+reads .7z), keeping the script stdlib-only.
+`payload\assets\test-video.mp4` is the clip VideoActivity plays (manually
+dropped in, not fetched). csproj ships the whole `payload\` tree next to
+the exe — **`ExcludeFromSingleFile="true"` is load-bearing**: without it
+Content items get packed INTO the apphost bundle and the exe bloats to
+~375 MB.
 
 `CraftApps.Bundled()` resolves `<exe>\craft\<app>\<app>.exe` — GUI and CLI
 (`<app>-cli.exe`, the tier-2 drive surface) are both in the payload;
@@ -41,6 +45,11 @@ PawnIO: `Drivers\PawnIo.cs` checks the Uninstall key (both views, same as
 LHM); run-start offers an elevated `-install -silent` of the bundled setup
 via the `runas` verb — operator consents at UAC, NPC never installs
 silently. Installer exits 0 or 3010 (reboot pending).
+
+Video: `VideoActivity` prefers `player\mpv.exe` (`--loop=inf`, space/f
+keys for pause/fullscreen) so bench machines need no codec-aware default
+player; falls back to `ShellOpen` (file association). mpv's `.com`
+console shim is kept — it's what makes `mpv --version` work in probes.
 
 ## Architecture
 
@@ -103,6 +112,10 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip
   but the flag is the reliable discriminator).
 - `--only <activity-id>` forces a single activity (repeat penalty off) —
   e.g. `--autorun --only craft --minutes 10` for a targeted soak.
+- Debug builds look for `craft\`/`player\`/`assets\` beside the exe, but
+  those live in `payload\` — junction them into
+  `bin\Debug\net10.0-windows\win-x64\` (PowerShell `New-Item -ItemType
+  Junction`) or those activities skip in dev runs.
 - Craft apps: launch the GUI with a **file path arg** — `wordcraft.exe` bare
   opens a template start screen that eats typing; `wordcraft.exe doc.docx`
   goes straight into the editor. `CraftWorkActivity` pre-builds the doc via
