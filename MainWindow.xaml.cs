@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private ConnectivityWatchdog? _wd;
     private EventTail? _tail;
     private HumanInputDetector? _det;
+    private Thermal? _thermal;
     private Overlay.StatusOverlay? _overlay;
     private DateTime _runStart;
     private Sensors.Metrics _lastMetrics;
@@ -151,7 +152,29 @@ public partial class MainWindow : Window
         };
         _det.Start();
 
-        var sensors = new Sensors.Monitor();
+        _thermal = new Thermal();
+        _thermal.Open();
+        if (!_thermal.Available && !PawnIo.IsInstalled
+            && PawnIo.BundledInstaller() is not null)
+        {
+            var r = System.Windows.MessageBox.Show(this,
+                "The PawnIO driver isn't installed — without it the NPC can't\n" +
+                "read CPU/GPU temperatures (a key thing to watch during a soak).\n\n" +
+                "Install it now? ~3 MB signed driver, UAC prompt follows.",
+                "NPCulator — sensors", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (r == MessageBoxResult.Yes)
+            {
+                var rc = await PawnIo.InstallBundledAsync();
+                _log.Info(rc is 0 or 3010
+                    ? $"pawnio installed (exit {rc})"
+                    : $"pawnio install declined/failed (exit {rc?.ToString() ?? "n/a"})",
+                    rc is 0 or 3010 ? "teal" : "orange");
+                _thermal.Open();       // retry with the driver in place
+            }
+        }
+        _log.Info(_thermal.Available
+            ? "thermal: PawnIO/LHM sensor feed up" : "thermal: no PawnIO — temps unavailable", "dim");
+        var sensors = new Sensors.Monitor(_thermal);
         _ctx = new NpcContext
         {
             Rng = new Random(seed),
@@ -218,6 +241,7 @@ public partial class MainWindow : Window
         _log?.Info($"run ended — {why}. summary in {_log.RunDir}", "teal");
 
         _det?.Dispose(); _det = null;
+        _thermal?.Dispose(); _thermal = null;
         _tail?.Dispose(); _tail = null;
         _wd?.Dispose(); _wd = null;
         _fakeNet?.Dispose(); _fakeNet = null;
@@ -244,7 +268,7 @@ public partial class MainWindow : Window
         var installed = CraftApps.Installed();
         var catalog = CraftApps.Catalog();
         _log!.Info($"craft apps: {installed.Count} installed, {catalog.Count} in catalog", "dim");
-        var wanted = new[] { "wordcraft", "gridcraft", "deckcraft", "photocraft" };
+        var wanted = new[] { "wordcraft", "gridcraft", "cadcraft" };
         var missing = wanted.Where(w => !installed.ContainsKey(w)).ToList();
         if (missing.Count == 0 || catalog.Count == 0) return;
 
@@ -277,9 +301,10 @@ public partial class MainWindow : Window
         RamLbl.Text = $"{m.RamPct}%";
         BattLbl.Text = m.BatteryPct < 0 ? "ac/desk" :
             $"{m.BatteryPct}%{(m.OnAc ? " ⚡" : "")}";
+        string temp = m.CpuTempC is { } t ? $" {t:0}°C" : "";
         _overlay?.SetStats(
             $"up {(DateTime.Now - _runStart):h\\:mm\\:ss} · act {_log?.ActionCount ?? 0} · " +
-            $"cpu {m.CpuPct:0}% ram {m.RamPct}% nic {m.NicKbps:0}kB/s");
+            $"cpu {m.CpuPct:0}%{temp} ram {m.RamPct}% nic {m.NicKbps:0}kB/s");
         if (_paused) StatusLbl.Text = $"paused — human input detected";
     }
 

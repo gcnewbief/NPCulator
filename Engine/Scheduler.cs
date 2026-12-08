@@ -22,6 +22,7 @@ public sealed class Scheduler
         _acts = new List<IActivity>
         {
             new TypingActivity(), new BrowseActivity(), new VideoActivity(),
+            new CraftWorkActivity(),
             new FileJuggleActivity(), new WindowDanceActivity(),
             new LoadActivities.ComputeBurst(), new LoadActivities.DiskChurn(),
             new LoadActivities.MemoryBalloon(), new LoadActivities.DownloadFlood(),

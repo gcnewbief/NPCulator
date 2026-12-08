@@ -23,7 +23,20 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Thermal via the PawnIO driver the bench machines already ship —
+         no elevation required. Missing driver degrades to null temps. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <Resource Include="icon.ico" />
+  </ItemGroup>
+
+  <!-- Bundled payload (payload\<dir>\..., produced by fetch-craft.py)
+       ships next to the exe preserving the payload layout: craft\ apps +
+       pawnio\ installer. ExcludeFromSingleFile keeps them OUT of the apphost
+       bundle — otherwise the lone exe bloats by ~500 MB. -->
+  <ItemGroup>
+    <Content Include="payload\**" CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true"
+             TargetPath="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

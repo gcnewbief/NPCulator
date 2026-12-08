@@ -36,6 +36,24 @@ if not tag:
 if not os.path.exists(EXE):
     sys.exit(f"{EXE} not found - run dotnet publish -c Release -o publish first")
 
+# craft payload present (py fetch-craft.py + publish) → ship a zip of the
+# whole publish folder; bare exe otherwise
+CRAFT_DIR = os.path.join(HERE, "publish", "craft")
+ZIP = os.path.join(HERE, "publish", "NPCulator.zip")
+if os.path.isdir(CRAFT_DIR):
+    import zipfile
+    with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as z:
+        for root, _, files in os.walk(os.path.join(HERE, "publish")):
+            for fn in files:
+                fp = os.path.join(root, fn)
+                if fp == ZIP:
+                    continue
+                z.write(fp, os.path.relpath(fp, os.path.join(HERE, "publish")))
+    ASSET = ZIP
+    ASSET_NAME = "NPCulator.zip"
+else:
+    ASSET, ASSET_NAME = EXE, "NPCulator.exe"
+
 
 def api(url, method="GET", data=None, headers=None, raw=None):
     req = urllib.request.Request(url, method=method)
@@ -83,8 +101,8 @@ except urllib.error.HTTPError:
     print(f"created release {rel['html_url']}")
 
 upload_url = rel["upload_url"].split("{")[0]
-with open(EXE, "rb") as f:
-    asset = api(f"{upload_url}?name=NPCulator.exe", "POST",
+with open(ASSET, "rb") as f:
+    asset = api(f"{upload_url}?name={ASSET_NAME}", "POST",
                 headers={"Content-Type": "application/octet-stream"},
                 raw=f.read())
 print(f"uploaded: {asset['browser_download_url']}")

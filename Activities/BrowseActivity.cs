@@ -23,7 +23,7 @@ public sealed class BrowseActivity : IActivity
         {
             string url = PickUrl(ctx, useWan);
             ctx.Status($"NPC: browsing {(useWan ? url : "fake-net " + url)}");
-            var p = ctx.Track(Drivers.Proc.ShellOpen(url));
+            var p = ctx.Track(Drivers.Browser.OpenPrivate(url));
             await ctx.SleepAsync(ctx.Rng.Next(4000, 8000), ct);   // page "reads"
 
             // scroll around like a skimmer — focus first so keys land there

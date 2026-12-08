@@ -14,22 +14,23 @@ public readonly record struct Metrics(
     bool OnAc,
     double NicKbps,          // combined up+down since last snapshot
     int NicUpCount,
-    double? CpuTempC);       // null until a thermal source exists
+    double? CpuTempC);       // null when no PawnIO thermal source
 
 /// <summary>
-/// Zero-dependency metric snapshots: CPU from GetSystemTimes deltas, RAM from
-/// GlobalMemoryStatusEx, battery via WinForms PowerStatus, NIC throughput from
-/// interface counters.
-/// TODO(thermal): CPU temps need a driver-level source (LibreHardwareMonitorLib,
-/// admin) or WMI MSAcpi which lies on half of laptops — deliberately omitted
-/// rather than reporting garbage.
+/// Near-zero-dependency metric snapshots: CPU from GetSystemTimes deltas, RAM
+/// from GlobalMemoryStatusEx, battery via WinForms PowerStatus, NIC throughput
+/// from interface counters. Temperature comes from the optional Thermal
+/// (LibreHardwareMonitor→PawnIO) instance passed in — null when absent.
 /// </summary>
 public sealed class Monitor
 {
+    private readonly Thermal? _thermal;
     private FILETIME _pIdle, _pKer, _pUser;
     private bool _haveTimes;
     private long _pNicBytes;
     private DateTime _pNicTs = DateTime.UtcNow;
+
+    public Monitor(Thermal? thermal = null) => _thermal = thermal;
 
     public Metrics Snapshot()
     {
@@ -41,7 +42,7 @@ public sealed class Monitor
             DateTime.Now, cpu, ram.load, DiskFree(),
             pw.BatteryLifePercent is >= 0 and <= 1 ? (int)(pw.BatteryLifePercent * 100) : -1,
             pw.PowerLineStatus == PowerLineStatus.Online,
-            kbps, links, null);
+            kbps, links, _thermal?.CpuTempC());
     }
 
     private double CpuPct()

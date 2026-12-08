@@ -15,30 +15,30 @@ public sealed record Persona(
     {
         ["office"] = new("office", new()
         {
-            ["typing"] = 30, ["browse"] = 22, ["files"] = 14, ["video"] = 6,
-            ["windows"] = 8, ["compute"] = 4, ["disk"] = 4, ["memory"] = 3,
-            ["download"] = 4, ["idle"] = 5,
+            ["typing"] = 26, ["browse"] = 20, ["files"] = 13, ["video"] = 6,
+            ["craft"] = 10, ["windows"] = 8, ["compute"] = 4, ["disk"] = 4,
+            ["memory"] = 3, ["download"] = 4, ["idle"] = 5,
         }, 800, 6000),
 
         ["browsy"] = new("browsy", new()
         {
-            ["browse"] = 40, ["video"] = 15, ["typing"] = 10, ["download"] = 8,
-            ["files"] = 4, ["windows"] = 5, ["idle"] = 10, ["compute"] = 2,
-            ["disk"] = 2, ["memory"] = 4,
+            ["browse"] = 38, ["video"] = 15, ["typing"] = 8, ["download"] = 8,
+            ["craft"] = 5, ["files"] = 4, ["windows"] = 5, ["idle"] = 10,
+            ["compute"] = 2, ["disk"] = 2, ["memory"] = 4,
         }, 500, 4000),
 
         ["couch"] = new("couch", new()
         {
-            ["video"] = 38, ["browse"] = 18, ["idle"] = 16, ["typing"] = 8,
-            ["files"] = 6, ["windows"] = 4, ["compute"] = 4, ["disk"] = 2,
-            ["memory"] = 2, ["download"] = 2,
+            ["video"] = 36, ["browse"] = 18, ["idle"] = 16, ["typing"] = 7,
+            ["craft"] = 3, ["files"] = 6, ["windows"] = 4, ["compute"] = 4,
+            ["disk"] = 2, ["memory"] = 2, ["download"] = 2,
         }, 1500, 9000),
 
         ["chaos"] = new("chaos", new()
         {
-            ["windows"] = 26, ["compute"] = 16, ["disk"] = 14, ["memory"] = 12,
-            ["typing"] = 10, ["files"] = 10, ["browse"] = 8, ["download"] = 8,
-            ["video"] = 4, ["idle"] = 2,
+            ["windows"] = 24, ["compute"] = 16, ["disk"] = 14, ["memory"] = 12,
+            ["typing"] = 8, ["craft"] = 6, ["files"] = 10, ["browse"] = 8,
+            ["download"] = 8, ["video"] = 4, ["idle"] = 2,
         }, 150, 1500),
     };
 }
