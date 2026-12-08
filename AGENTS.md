@@ -58,7 +58,9 @@ Engine/     Scheduler (seeded weighted pick + repeat-penalty + chaos picks,
             think-time), Persona weight tables, NpcContext (services passed to
             every activity), IActivity
 Activities/ Typing (Notepad/WordPad/LibreOffice), Browse (WAN or fake-net),
-            Video, FileJuggle, WindowDance, LoadActivities (ComputeBurst,
+            Video, Game (in-app PongWindow — NPC drives left paddle with real
+            SendInput arrows, momentum physics so taps glide not teleport),
+            CraftWork, FileJuggle, WindowDance, LoadActivities (ComputeBurst,
             DiskChurn, MemoryBalloon, DownloadFlood), Idle, Corpus
 Drivers/    Native.cs (all P/Invoke), InputDriver (SendInput w/ typos+cadence),
             HumanInputDetector (LL hooks, injected-vs-real), Proc (spawn/focus/
