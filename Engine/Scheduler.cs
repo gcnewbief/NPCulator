@@ -15,8 +15,9 @@ public sealed class Scheduler
     private readonly NpcContext _ctx;
     private readonly List<IActivity> _acts;
     private string _lastId = "";
+    private bool _repeatPenalty = true;
 
-    public Scheduler(NpcContext ctx)
+    public Scheduler(NpcContext ctx, string? onlyActivity = null)
     {
         _ctx = ctx;
         _acts = new List<IActivity>
@@ -28,6 +29,16 @@ public sealed class Scheduler
             new LoadActivities.MemoryBalloon(), new LoadActivities.DownloadFlood(),
             new IdleActivity(),
         };
+        if (onlyActivity != null)
+        {
+            var keep = _acts.Where(a => a.Id.Equals(onlyActivity,
+                StringComparison.OrdinalIgnoreCase)).ToList();
+            if (keep.Count > 0)
+            {
+                _acts = keep;
+                _repeatPenalty = false;  // --only means "just this, forever"
+            }
+        }
     }
 
     public async Task RunAsync(CancellationToken ct)
@@ -87,7 +98,8 @@ public sealed class Scheduler
         for (int i = 0; i < _acts.Count; i++)
         {
             double w = p.Weights.GetValueOrDefault(_acts[i].Id, 1);
-            if (_acts[i].Id == _lastId) w *= 0.35;   // people don't do the same thing twice
+            if (_repeatPenalty && _acts[i].Id == _lastId)
+                w *= 0.35;                           // people don't do the same thing twice
             eff[i] = w;
             total += w;
         }

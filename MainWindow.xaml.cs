@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private Sensors.Metrics _lastMetrics;
     private volatile bool _paused;
     private volatile bool _stopping;
+    private readonly string? _onlyActivity;
 
     public MainWindow()
     {
@@ -74,9 +75,10 @@ public partial class MainWindow : Window
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
 
-        // CLI: --autorun [--seed N] [--minutes N] [--persona name]
+        // CLI: --autorun [--seed N] [--minutes N] [--persona name] [--only id]
         // Auto-starts a run once the window is up — for remote/bench use.
         var args = Environment.GetCommandLineArgs();
+        _onlyActivity = ArgValue(args, "--only");
         if (args.Contains("--autorun"))
         {
             if (ArgValue(args, "--seed") is { } sv) SeedBox.Text = sv;
@@ -232,7 +234,7 @@ public partial class MainWindow : Window
         StartBtn.IsEnabled = false;
         StopBtn.IsEnabled = true;
 
-        var sched = new Scheduler(_ctx);
+        var sched = new Scheduler(_ctx, _onlyActivity);
         _runTask = Task.Run(async () =>
         {
             try { await sched.RunAsync(_runCts.Token); }

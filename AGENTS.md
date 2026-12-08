@@ -101,3 +101,13 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip
 - `MSLLHOOKSTRUCT`/`KBDLLHOOKSTRUCT` flag checks: read `flags`, not
   `dwExtraInfo` (extra info is what our *own* injected input could carry,
   but the flag is the reliable discriminator).
+- `--only <activity-id>` forces a single activity (repeat penalty off) —
+  e.g. `--autorun --only craft --minutes 10` for a targeted soak.
+- Craft apps: launch the GUI with a **file path arg** — `wordcraft.exe` bare
+  opens a template start screen that eats typing; `wordcraft.exe doc.docx`
+  goes straight into the editor. `CraftWorkActivity` pre-builds the doc via
+  each app's `-cli.exe` (`run --cmd file.new/--save`, `convert csv→xlsx`,
+  `sample floorplan`) so files carry real content even if the GUI save is
+  flaky. Click into the document body before typing — window focus alone
+  does not place the caret. PowerShell `SendKeys` does NOT reach these
+  winit apps; real `SendInput` (scan-code path) does.
