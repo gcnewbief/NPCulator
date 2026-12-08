@@ -1,0 +1,44 @@
+namespace NPCulator.Engine;
+
+/// <summary>
+/// A persona = activity weights + think-time range. Weights needn't sum to 1 —
+/// they're relative. Transitions get a mild repeat-penalty in the Scheduler so
+/// runs wander naturally instead of oscillating.
+/// </summary>
+public sealed record Persona(
+    string Name,
+    Dictionary<string, double> Weights,
+    int ThinkMinMs,
+    int ThinkMaxMs)
+{
+    public static readonly Dictionary<string, Persona> All = new()
+    {
+        ["office"] = new("office", new()
+        {
+            ["typing"] = 30, ["browse"] = 22, ["files"] = 14, ["video"] = 6,
+            ["windows"] = 8, ["compute"] = 4, ["disk"] = 4, ["memory"] = 3,
+            ["download"] = 4, ["idle"] = 5,
+        }, 800, 6000),
+
+        ["browsy"] = new("browsy", new()
+        {
+            ["browse"] = 40, ["video"] = 15, ["typing"] = 10, ["download"] = 8,
+            ["files"] = 4, ["windows"] = 5, ["idle"] = 10, ["compute"] = 2,
+            ["disk"] = 2, ["memory"] = 4,
+        }, 500, 4000),
+
+        ["couch"] = new("couch", new()
+        {
+            ["video"] = 38, ["browse"] = 18, ["idle"] = 16, ["typing"] = 8,
+            ["files"] = 6, ["windows"] = 4, ["compute"] = 4, ["disk"] = 2,
+            ["memory"] = 2, ["download"] = 2,
+        }, 1500, 9000),
+
+        ["chaos"] = new("chaos", new()
+        {
+            ["windows"] = 26, ["compute"] = 16, ["disk"] = 14, ["memory"] = 12,
+            ["typing"] = 10, ["files"] = 10, ["browse"] = 8, ["download"] = 8,
+            ["video"] = 4, ["idle"] = 2,
+        }, 150, 1500),
+    };
+}
