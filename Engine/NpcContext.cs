@@ -55,7 +55,10 @@ public sealed class NpcContext
                 Status("paused — human on the machine");
                 await Task.Run(() => Gate.Wait(ct), ct);
             }
-            await Task.Delay(Math.Min(200, ms - (int)sw.ElapsedMilliseconds), ct);
+            // the gate wait can eat the whole budget — clamp or Task.Delay throws
+            int remain = ms - (int)sw.ElapsedMilliseconds;
+            if (remain <= 0) break;
+            await Task.Delay(Math.Min(200, remain), ct);
         }
     }
 

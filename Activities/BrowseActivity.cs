@@ -18,18 +18,33 @@ public sealed class BrowseActivity : IActivity
         bool wanUp = ctx.Net.State == Net.NicState.Online;
         bool useWan = wanUp && (ctx.Cfg.FakeNetHost == null || ctx.Rng.NextDouble() < 0.7);
 
-        int pages = ctx.Rng.Next(1, 4);
-        for (int i = 0; i < pages; i++)
+        // pages open as tabs in ONE private window — track its hwnd across
+        // the activity and close the whole window once at the end (an Esc
+        // first drops any permission popup / save dialog so WM_CLOSE lands)
+        IntPtr hwnd = IntPtr.Zero;
+        try
         {
-            string url = PickUrl(ctx, useWan);
-            ctx.Status($"NPC: browsing {(useWan ? url : "fake-net " + url)}");
-            var p = ctx.Track(Drivers.Browser.OpenPrivate(url));
-            await ctx.SleepAsync(ctx.Rng.Next(4000, 8000), ct);   // page "reads"
-
-            // scroll around like a skimmer — focus first so keys land there
-            if (p is { HasExited: false })
+            int pages = ctx.Rng.Next(1, 4);
+            for (int i = 0; i < pages; i++)
             {
-                var hwnd = await Drivers.Proc.WaitMainWindowAsync(p, 3000, ct);
+                string url = PickUrl(ctx, useWan);
+                ctx.Status($"NPC: browsing {(useWan ? url : "fake-net " + url)}");
+                var p = ctx.Track(Drivers.Browser.OpenPrivate(url));
+                await ctx.SleepAsync(ctx.Rng.Next(4000, 8000), ct);   // page "reads"
+
+                // find the window: reuse the tracked hwnd while it lives,
+                // else the spawned proc's main window, else fg browser
+                if (hwnd == IntPtr.Zero || !Drivers.Native.IsWindow(hwnd))
+                {
+                    hwnd = IntPtr.Zero;
+                    if (p is { HasExited: false })
+                        hwnd = await Drivers.Proc.WaitMainWindowAsync(p, 3000, ct);
+                    if (hwnd == IntPtr.Zero || !Drivers.Browser.IsBrowserWindow(hwnd))
+                    {
+                        var fg = Drivers.Native.GetForegroundWindow();
+                        if (Drivers.Browser.IsBrowserWindow(fg)) hwnd = fg;
+                    }
+                }
                 if (hwnd != IntPtr.Zero)
                 {
                     Drivers.Proc.Focus(hwnd);
@@ -44,8 +59,17 @@ public sealed class BrowseActivity : IActivity
                 }
             }
         }
-        // browser stays open on purpose — people leave it running; the
-        // window-dance activity or run cleanup will close it eventually
+        finally
+        {
+            if (hwnd != IntPtr.Zero && Drivers.Native.IsWindow(hwnd))
+            {
+                Drivers.Proc.Focus(hwnd);
+                try { await ctx.Input.KeyAsync(0x1B, ct); }        // Esc — popups
+                catch (OperationCanceledException) { }
+                Drivers.Native.PostMessage(hwnd, Drivers.Native.WM_CLOSE,
+                    IntPtr.Zero, IntPtr.Zero);
+            }
+        }
     }
 
     private static string PickUrl(NpcContext ctx, bool wan)

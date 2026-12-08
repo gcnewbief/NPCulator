@@ -106,6 +106,15 @@ public static class LoadActivities
 
         private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
+        // extra mirrors tried in rotation — a single dead DNS/blocked host
+        // shouldn't zero out the NIC-load test
+        private static readonly string[] WanFallbacks =
+        {
+            "https://speed.cloudflare.com/__down?bytes=50000000",
+            "https://nbg1-speed.hetzner.com/100MB.bin",
+            "https://fsn1-speed.hetzner.com/100MB.bin",
+        };
+
         public async Task RunAsync(NpcContext ctx, CancellationToken ct)
         {
             int fetches = ctx.Rng.Next(3, 10);
@@ -113,8 +122,10 @@ public static class LoadActivities
             {
                 ct.ThrowIfCancellationRequested();
                 bool wan = ctx.Net.State == Net.NicState.Online;
+                var mirrors = new[] { ctx.Cfg.WanDownloadUrl }
+                    .Concat(WanFallbacks).ToArray();
                 string url = wan
-                    ? ctx.Cfg.WanDownloadUrl
+                    ? mirrors[(i + ctx.Rng.Next(mirrors.Length)) % mirrors.Length]
                     : $"{ctx.FakeNet.BaseUrl}/blob?size={ctx.Rng.Next(8, 64) * 1024 * 1024}";
                 ctx.Status($"NPC: download {i + 1}/{fetches} ({(wan ? "wan" : "fake-net")})");
 

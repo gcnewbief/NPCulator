@@ -40,6 +40,7 @@ public partial class MainWindow : Window
     private DateTime _runStart;
     private Sensors.Metrics _lastMetrics;
     private volatile bool _paused;
+    private volatile bool _stopping;
 
     public MainWindow()
     {
@@ -73,6 +74,19 @@ public partial class MainWindow : Window
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
 
+        // CLI: --autorun [--seed N] [--minutes N] [--persona name]
+        // Auto-starts a run once the window is up — for remote/bench use.
+        var args = Environment.GetCommandLineArgs();
+        if (args.Contains("--autorun"))
+        {
+            if (ArgValue(args, "--seed") is { } sv) SeedBox.Text = sv;
+            if (ArgValue(args, "--persona") is { } pv &&
+                PersonaBox.Items.Contains(pv)) PersonaBox.SelectedItem = pv;
+            if (ArgValue(args, "--minutes") is { } mv &&
+                int.TryParse(mv, out int mm)) _cfg.MaxRunMinutes = mm;
+            Loaded += async (_, _) => await StartRun();
+        }
+
         _ = UpdateCheck.CheckOnceAsync(Version, (ver, url) =>
             Dispatcher.Invoke(() =>
             {
@@ -90,6 +104,12 @@ public partial class MainWindow : Window
                         Process.Start(new ProcessStartInfo(url!) { UseShellExecute = true });
                 }
             }));
+    }
+
+    private static string? ArgValue(string[] args, string flag)
+    {
+        int i = Array.IndexOf(args, flag);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
     // ---------------- run lifecycle ----------------
@@ -174,6 +194,7 @@ public partial class MainWindow : Window
         }
         _log.Info(_thermal.Available
             ? "thermal: PawnIO/LHM sensor feed up" : "thermal: no PawnIO — temps unavailable", "dim");
+        if (_thermal.Available) _log.Info(_thermal.Describe(), "dim");
         var sensors = new Sensors.Monitor(_thermal);
         _ctx = new NpcContext
         {
@@ -222,6 +243,7 @@ public partial class MainWindow : Window
     private async Task StopRun(string why)
     {
         if (_runCts is null) return;
+        _stopping = true;
         StatusLbl.Text = $"stopping — {why}";
         _runCts.Cancel();
 
@@ -253,6 +275,7 @@ public partial class MainWindow : Window
         _paused = false;
 
         SetThreadExecutionState(ES_CONTINUOUS);   // release keep-awake
+        _stopping = false;
         StartBtn.IsEnabled = true;
         StopBtn.IsEnabled = false;
         StatusLbl.Text = "idle — last run's summary is in the log dir (top right)";
@@ -291,6 +314,13 @@ public partial class MainWindow : Window
     private void Tick()
     {
         ClockLbl.Text = DateTime.Now.ToString("HH:mm:ss");
+        // a completed run task (timeout, fault) must route through StopRun —
+        // otherwise the app idles with a dead scheduler and no summary
+        if (_runTask?.IsCompleted == true && !_stopping)
+        {
+            _stopping = true;
+            _ = StopRun("run finished");
+        }
         if (_ctx is null) return;
 
         _lastMetrics = _ctx.Sensors.Snapshot();

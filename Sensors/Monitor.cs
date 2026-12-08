@@ -84,7 +84,9 @@ public sealed class Monitor
             });
             var now = DateTime.UtcNow;
             double dt = (now - _pNicTs).TotalSeconds;
-            double kbps = dt > 0 ? (bytes - _pNicBytes) / 1024.0 / dt : 0;
+            // first sample would be bytes-since-boot over a tiny delta — skip it
+            double kbps = _pNicBytes > 0 && dt > 0
+                ? (bytes - _pNicBytes) / 1024.0 / dt : 0;
             _pNicBytes = bytes; _pNicTs = now;
             return (Math.Max(0, Math.Round(kbps, 1)), nics.Count);
         }

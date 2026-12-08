@@ -65,7 +65,9 @@ public sealed class TypingActivity : IActivity
         }
 
         Proc.Focus(hwnd);
-        await ctx.SleepAsync(900, ct);   // "human" settling pause
+        await ctx.SleepAsync(1600, ct);  // window-settle — first chars were
+        Proc.Focus(hwnd);              // being eaten at 900ms; focus twice
+        await ctx.SleepAsync(300, ct);
 
         int paras = ctx.Rng.Next(1, 4);
         for (int i = 0; i < paras; i++)
@@ -81,8 +83,10 @@ public sealed class TypingActivity : IActivity
 
         if (scratchFile != null)
         {
-            await ctx.Input.ComboAsync(0x53, ct, 0x11);   // Ctrl+S
-            await ctx.SleepAsync(800, ct);
+            Proc.Focus(hwnd);                              // a popup may have
+            await ctx.SleepAsync(200, ct);                 // stolen focus — a
+            await ctx.Input.ComboAsync(0x53, ct, 0x11);    // stray Ctrl+S in the
+            await ctx.SleepAsync(800, ct);                 // browser = Save As dlg
         }
 
         if (useLo)

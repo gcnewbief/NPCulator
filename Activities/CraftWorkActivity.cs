@@ -29,6 +29,7 @@ public sealed class CraftWorkActivity : IActivity
         }
 
         string app = available[ctx.Rng.Next(available.Count)];
+        ctx.Log.Info($"craft: launching {app}", "dim");
         var p = ctx.Track(CraftApps.Launch(app));
         if (p is null) { ctx.Log.Info($"{app} failed to launch", "orange"); return; }
 

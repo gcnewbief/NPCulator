@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Microsoft.Win32;
+using static NPCulator.Drivers.Native;
 
 namespace NPCulator.Drivers;
 
@@ -66,4 +68,26 @@ public static class Browser
         }
         catch { return null; }
     }
+
+    /// <summary>Does this hwnd belong to a browser process? Used before sending
+    /// Ctrl+W/WM_CLOSE — permission/save prompts die with the window, and we
+    /// never touch a non-browser window that happens to be foreground.</summary>
+    public static bool IsBrowserWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        try
+        {
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            string name = Process.GetProcessById((int)pid).ProcessName;
+            return BrowserNames.Any(b =>
+                name.Contains(b, StringComparison.OrdinalIgnoreCase));
+        }
+        catch { return false; }
+    }
+
+    private static readonly string[] BrowserNames =
+    {
+        "msedge", "chrome", "firefox", "brave", "opera", "vivaldi",
+        "duckduckgo", "arc", "iexplore", "browser",
+    };
 }
