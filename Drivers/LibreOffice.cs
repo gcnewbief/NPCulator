@@ -30,18 +30,39 @@ public static class LibreOffice
         return null;
     }
 
+    /// <summary>Seed the isolated profile so LO's first-run wizard, Tip of the
+    /// Day and the online-update check never hijack a scripted session —
+    /// the updater dialog is exactly what blocked the bench machine.</summary>
+    private static string ProfileDir()
+    {
+        string dir = Path.Combine(App.DataDir, "lo-profile", "user");
+        const string marker = "ShowTipOfTheDay";
+        string xcu = Path.Combine(dir, "registrymodifications.xcu");
+        if (File.Exists(xcu) && File.ReadAllText(xcu).Contains(marker))
+            return Path.Combine(App.DataDir, "lo-profile");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(xcu, """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <oor:items xmlns:oor="http://openoffice.org/2001/registry"
+                   xmlns:xs="http://www.w3.org/2001/XMLSchema">
+         <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop></item>
+         <item oor:path="/org.openoffice.Office.Common/Misc"><prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop></item>
+         <item oor:path="/org.openoffice.Office.Update/UpdateCheck"><prop oor:name="AutoCheckEnabled" oor:op="fuse"><value>false</value></prop></item>
+        </oor:items>
+        """);
+        return Path.Combine(App.DataDir, "lo-profile");
+    }
+
     /// <summary>Args for an isolated-profile Writer session on a new doc.</summary>
     public static string WriterArgs()
     {
-        string profile = Path.Combine(App.DataDir, "lo-profile")
-            .Replace('\\', '/');
+        string profile = ProfileDir().Replace('\\', '/');
         return $"--writer --norestore -env:UserInstallation=file:///{profile}";
     }
 
     public static string WriterArgsFor(string file)
     {
-        string profile = Path.Combine(App.DataDir, "lo-profile")
-            .Replace('\\', '/');
+        string profile = ProfileDir().Replace('\\', '/');
         string uri = new Uri(file).AbsoluteUri;
         return $"--writer --norestore -env:UserInstallation=file:///{profile} \"{uri}\"";
     }

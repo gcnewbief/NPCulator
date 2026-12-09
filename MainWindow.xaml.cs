@@ -340,10 +340,10 @@ public partial class MainWindow : Window
         RamLbl.Text = $"{m.RamPct}%";
         BattLbl.Text = m.BatteryPct < 0 ? "ac/desk" :
             $"{m.BatteryPct}%{(m.OnAc ? " ⚡" : "")}";
-        string temp = m.CpuTempC is { } t ? $" {t:0}°C" : "";
+        _overlay?.SetTemp(m.CpuTempC);
         _overlay?.SetStats(
             $"up {(DateTime.Now - _runStart):h\\:mm\\:ss} · act {_log?.ActionCount ?? 0} · " +
-            $"cpu {m.CpuPct:0}%{temp} ram {m.RamPct}% nic {m.NicKbps:0}kB/s");
+            $"cpu {m.CpuPct:0}% ram {m.RamPct}% nic {m.NicKbps:0}kB/s");
         if (_paused) StatusLbl.Text = $"paused — human input detected";
     }
 

@@ -19,6 +19,7 @@ namespace NPCulator.Overlay;
 public sealed class StatusOverlay : Window
 {
     private readonly TextBlock _status = new();
+    private readonly TextBlock _temp = new();
     private readonly TextBlock _stats = new();
     private readonly Ellipse _nic = new() { Width = 10, Height = 10, Margin = new(0, 0, 8, 0) };
 
@@ -67,9 +68,15 @@ public sealed class StatusOverlay : Window
         _status.FontFamily = new FontFamily("Consolas");
         _status.FontSize = 13;
         _status.VerticalAlignment = VerticalAlignment.Center;
+        _temp.FontFamily = new FontFamily("Consolas");
+        _temp.FontSize = 13;
+        _temp.FontWeight = FontWeights.Bold;
+        _temp.Margin = new Thickness(10, 0, 0, 0);
+        _temp.VerticalAlignment = VerticalAlignment.Center;
         top.Children.Add(_nic);
         top.Children.Add(tag);
         top.Children.Add(_status);
+        top.Children.Add(_temp);
         _stats.Foreground = Dim;
         _stats.FontFamily = new FontFamily("Consolas");
         _stats.FontSize = 11;
@@ -84,6 +91,20 @@ public sealed class StatusOverlay : Window
 
     public void SetStatus(string s) => _status.Text = s;
     public void SetStats(string s) => _stats.Text = s;
+
+    /// <summary>Colour-coded CPU temp — green cool, orange warm, red at
+    /// throttle territory. Hidden while the thermal source is unavailable.</summary>
+    public void SetTemp(double? c)
+    {
+        _temp.Text = c is { } t ? $"{t:0}°C" : "";
+        _temp.Foreground = c switch
+        {
+            null => Dim,
+            < 70 => Green,
+            < 90 => Orange,
+            _ => Red,
+        };
+    }
 
     public void SetNic(bool? online) => _nic.Fill = online switch
     {

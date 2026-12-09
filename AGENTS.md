@@ -69,7 +69,10 @@ Net/        FakeNet (HttpListener loopback fake sites), ConnectivityWatchdog
 Sensors/    Monitor (CPU/RAM/disk/batt/NIC), EventTail (Event Log fault poll)
 Logging/    RunLogger (events.jsonl + screenshots + summary.txt +
             report.txt/report.json diagnostic cert), Screenshot
-Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip
+Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
+            when CpuTempC non-null), HoloWindow (planet sim), PongWindow,
+            BalloonWindow (memory visual — steam-cylinder pump + flywheel,
+            size tracks held MB, pops on release)
 ```
 
 ## Design decisions (don't regress)
@@ -87,7 +90,15 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip
   `FakeNetHost` set and browse its server.
 - **LibreOffice gets an isolated profile** (`-env:UserInstallation`) and is
   hard-killed at activity end — the kill + `--norestore` pair is deliberate
-  (unclean-shutdown coverage without recovery-dialog stalls).
+  (unclean-shutdown coverage without recovery-dialog stalls). The profile is
+  pre-seeded (`registrymodifications.xcu`) with FirstRun/ShowTipOfTheDay/
+  AutoCheckEnabled=false — otherwise LO's first-run wizard and the online
+  updater hijack scripted sessions (seen on the bench machine).
+- **Browsing dismisses cookie banners** via `CookieKiller` — UIA button scan
+  on the browser hwnd ("accept/agree/consent" strong, "ok/got it" fallback),
+  invoked after WAN page load. NOT keystroke-based — blind Enter can
+  navigate the page. Wrapped in a 3.5 s timeout (UIA walks can stall).
+- **mpv plays muted** (`--mute=yes`) — bench etiquette.
 - **Craft apps are never silently installed.** Bundled copies are preferred;
   `AllowCraftInstall` = ask the operator once at run start, open the
   launcher, human clicks Install. The launcher is GUI-only — no install CLI

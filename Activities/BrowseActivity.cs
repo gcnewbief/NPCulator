@@ -48,6 +48,8 @@ public sealed class BrowseActivity : IActivity
                 if (hwnd != IntPtr.Zero)
                 {
                     Drivers.Proc.Focus(hwnd);
+                    if (useWan && await Drivers.CookieKiller.TryDismissAsync(hwnd))
+                        ctx.Log.Info("browse: dismissed a cookie/consent banner", "dim");
                     int scrolls = ctx.Rng.Next(3, 10);
                     for (int s = 0; s < scrolls; s++)
                     {

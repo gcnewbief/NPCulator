@@ -50,7 +50,7 @@ public sealed class HoloWindow : Window
         Title = "HoloSim — AI core";
         Width = W + Side; Height = H;
         ResizeMode = ResizeMode.CanMinimize;
-        Background = new SolidColorBrush(Color.FromRgb(0x04, 0x08, 0x06));
+        Background = new SolidColorBrush(Color.FromRgb(0x02, 0x05, 0x0c));
 
         _cam = new PerspectiveCamera(new Point3D(0, 0, 9),
             new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 55);
@@ -61,7 +61,7 @@ public sealed class HoloWindow : Window
         var sphereMat = new MaterialGroup();
         sphereMat.Children.Add(new DiffuseMaterial(texBrush));
         sphereMat.Children.Add(new EmissiveMaterial(
-            new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0xe6, 0x76))));
+            new SolidColorBrush(Color.FromArgb(0x2e, 0x20, 0x48, 0x90))));
         sphereMat.Children.Add(new SpecularMaterial(Brushes.White, 40));
         _spin.Content = new GeometryModel3D(Sphere(2.0, 48, 32), sphereMat);
         // rotations driven by DoubleAnimation (compositor-clock, jitter-free)
@@ -73,12 +73,12 @@ public sealed class HoloWindow : Window
         _ring2Rot = new AxisAngleRotation3D(new Vector3D(0.3, 0, 1), 0);
         _ring2.Transform = new RotateTransform3D(_ring2Rot);
 
-        // two tilted ring tori, teal
+        // two tilted ring tori — icy debris color to match the planet
         var ringMat = new MaterialGroup();
         ringMat.Children.Add(new DiffuseMaterial(
-            new SolidColorBrush(Color.FromRgb(0x2a, 0xa8, 0x7c))));
+            new SolidColorBrush(Color.FromRgb(0x8a, 0xa4, 0xc8))));
         ringMat.Children.Add(new EmissiveMaterial(
-            new SolidColorBrush(Color.FromArgb(0x44, 0x69, 0xf0, 0xae))));
+            new SolidColorBrush(Color.FromArgb(0x30, 0x9a, 0xc0, 0xe0))));
         _ring1.Content = new GeometryModel3D(Torus(3.1, 0.09, 72, 8), ringMat);
         _ring2.Content = new GeometryModel3D(Torus(3.8, 0.06, 72, 8), ringMat);
 
@@ -92,14 +92,14 @@ public sealed class HoloWindow : Window
         { BackMaterial = waveMat };
 
         var scene = new Model3DGroup();
-        scene.Children.Add(new AmbientLight(Color.FromRgb(0x18, 0x2a, 0x1e)));
+        scene.Children.Add(new AmbientLight(Color.FromRgb(0x14, 0x1e, 0x30)));
         scene.Children.Add(new DirectionalLight(
-            Color.FromRgb(0xcf, 0xff, 0xe2), new Vector3D(-1, -2, -3)));
+            Color.FromRgb(0xe8, 0xf0, 0xff), new Vector3D(-1, -2, -3)));
         scene.Children.Add(new DirectionalLight(
-            Color.FromRgb(0x20, 0x60, 0x44), new Vector3D(2, 1, 3)));
+            Color.FromRgb(0x20, 0x30, 0x55), new Vector3D(2, 1, 3)));
         // starfield: dim tiny cubes scattered on a shell
         var starMat = new DiffuseMaterial(
-            new SolidColorBrush(Color.FromRgb(0x44, 0x66, 0x55)));
+            new SolidColorBrush(Color.FromRgb(0x88, 0x99, 0xbb)));
         for (int i = 0; i < 140; i++)
         {
             double th = _rng.NextDouble() * Math.PI * 2;
@@ -125,7 +125,7 @@ public sealed class HoloWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Side) });
         grid.Children.Add(_vp);
         // HUD chrome — plain overlay text, no 3D cost
-        _hud.Foreground = new SolidColorBrush(Color.FromRgb(0x00, 0xe6, 0x76));
+        _hud.Foreground = new SolidColorBrush(Color.FromRgb(0x40, 0xc8, 0xff));
         _hud.FontFamily = new FontFamily("Consolas");
         _hud.FontSize = 13;
         _hud.Margin = new Thickness(14, 10, 0, 0);
@@ -135,7 +135,7 @@ public sealed class HoloWindow : Window
         var scan = new System.Windows.Shapes.Rectangle
         {
             Height = 1.5,
-            Fill = new SolidColorBrush(Color.FromArgb(0x30, 0x00, 0xe6, 0x76)),
+            Fill = new SolidColorBrush(Color.FromArgb(0x30, 0x40, 0xc8, 0xff)),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Top,
             RenderTransform = new TranslateTransform(),
@@ -192,11 +192,14 @@ public sealed class HoloWindow : Window
         CompositionTarget.Rendering += onRender;
         Closed += (_, _) => CompositionTarget.Rendering -= onRender;
 
-        // continuous spins on the compositor clock — period per body, opposite
-        // directions for the two rings, so motion never depends on frame rate
-        BeginSpin(_spinRot, 0, 360, 11.0);
-        BeginSpin(_ring1Rot, 0, 360, 7.5);
-        BeginSpin(_ring2Rot, 360, 0, 12.0);
+        // continuous spins on the compositor clock — each body gets a random
+        // seeded period (5-17 s) and direction, so motion never depends on
+        // frame rate and each window's spin differs
+        BeginSpin(_spinRot, 0, 360, 9 + _rng.NextDouble() * 8);
+        BeginSpin(_ring1Rot, 0, _rng.Next(2) == 0 ? 360 : -360,
+            5 + _rng.NextDouble() * 10);
+        BeginSpin(_ring2Rot, 0, _rng.Next(2) == 0 ? 360 : -360,
+            5 + _rng.NextDouble() * 10);
     }
 
     private static void BeginSpin(AxisAngleRotation3D rot, double from, double to, double secs) =>
@@ -205,31 +208,50 @@ public sealed class HoloWindow : Window
                 new Duration(TimeSpan.FromSeconds(secs)))
             { RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
 
-    /// <summary>Procedural planet texture: dark green base, horizontal
-    /// energy bands, scattered data flecks, cyan glow at the poles.</summary>
+    /// <summary>Procedural planet texture: deep-blue oceans, value-noise
+    /// continents (grass → desert → rock by latitude and a second octave),
+    /// ice caps at the poles and sparse cloud streaks. Seeded — same seed
+    /// paints the same world.</summary>
     private static BitmapSource CoreTexture(Random rng)
     {
         const int w = 512, h = 256;
-        var px = new byte[w * h * 4]; // BGRA
+        var land = Noise(rng, 10, 6);      // continents
+        var detail = Noise(rng, 24, 12);   // biome variation
+        var cloud = Noise(rng, 20, 10);    // cloud bands
+        var px = new byte[w * h * 4];      // BGRA
         for (int y = 0; y < h; y++)
         {
             double v = y / (double)h;
-            double band = Math.Sin(y * 0.11) * 0.5 + Math.Sin(y * 0.031) * 0.5;
-            double polar = Math.Pow(Math.Abs(v - 0.5) * 2, 3); // glow at poles
+            double lat = Math.Abs(v - 0.5) * 2;          // 0 eq … 1 poles
             for (int x = 0; x < w; x++)
             {
+                double u = x / (double)w;
+                double c = Sample(land, u, v) * 0.72 + Sample(detail, u, v) * 0.28;
+                double polar = Math.Pow(lat, 7);          // sharp ice caps
+                int r, g, b;
+                if (polar > 0.35)                         // ice
+                { r = 225; g = 235; b = 245; }
+                else if (c > 0.56)                        // land
+                {
+                    double d = Sample(detail, u * 3 % 1, v * 2 % 1);
+                    if (lat < 0.35 && d > 0.55)           // desert belt
+                    { r = 178; g = 148; b = 92; }
+                    else if (d > 0.62)                    // rock/highland
+                    { r = 118; g = 104; b = 84; }
+                    else                                  // grass/forest
+                    { r = 52 + (int)(d * 30); g = 118 + (int)(d * 40); b = 58; }
+                }
+                else                                      // ocean, lighter near coasts
+                {
+                    double depth = (0.56 - c) / 0.56;
+                    r = 14 + (int)(depth * 8); g = 52 + (int)((1 - depth) * 55);
+                    b = 122 + (int)((1 - depth) * 60);
+                }
+                if (Sample(cloud, u, v * 1.6 % 1) > 0.72) // thin cloud veil
+                { r = Math.Min(r + 90, 255); g = Math.Min(g + 95, 255); b = Math.Min(b + 100, 255); }
                 int i = (y * w + x) * 4;
-                int g = 60 + (int)(band * 70) + rng.Next(28);
-                int b = 30 + (int)(band * 30) + (int)(polar * 90) + rng.Next(14);
-                int r_ = 8 + (int)(polar * 60);
-                // sparse "data flecks" — bright cyan/white dots
-                if (rng.NextDouble() < 0.012) { g = 230; b = 255; r_ = 180; }
-                // thin bright energy lines
-                if (band > 0.82) { g = Math.Min(g + 90, 255); }
-                px[i] = (byte)Math.Min(b, 255);       // B
-                px[i + 1] = (byte)Math.Min(g, 255);   // G
-                px[i + 2] = (byte)Math.Min(r_, 255);  // R
-                px[i + 3] = 255;                      // A
+                px[i] = (byte)b; px[i + 1] = (byte)g;
+                px[i + 2] = (byte)r; px[i + 3] = 255;
             }
         }
         var bmp = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
@@ -238,18 +260,41 @@ public sealed class HoloWindow : Window
         return bmp;
     }
 
+    private static double[,] Noise(Random rng, int gw, int gh)
+    {
+        var g = new double[gw, gh];
+        for (int y = 0; y < gh; y++)
+            for (int x = 0; x < gw; x++) g[x, y] = rng.NextDouble();
+        return g;
+    }
+
+    /// <summary>Smooth-interpolated value-noise sample; u wraps (texture
+    /// seam), v clamps at the poles.</summary>
+    private static double Sample(double[,] g, double u, double v)
+    {
+        int gw = g.GetLength(0), gh = g.GetLength(1);
+        double fx = u * gw, fy = Math.Min(v * gh, gh - 0.001);
+        int x0 = ((int)fx % gw + gw) % gw, x1 = (x0 + 1) % gw;
+        int y0 = (int)fy, y1 = Math.Min(y0 + 1, gh - 1);
+        double tx = fx - Math.Floor(fx), ty = fy - y0;
+        tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        double a = g[x0, y0] + (g[x1, y0] - g[x0, y0]) * tx;
+        double b = g[x0, y1] + (g[x1, y1] - g[x0, y1]) * tx;
+        return a + (b - a) * ty;
+    }
+
     /// <summary>Right-hand telemetry column — fake live readouts that update
     /// with the sim (wave lat/lon, rotation, orbits, velocity, altitude).</summary>
     private Grid SidePanel()
     {
         var panel = new Grid();
         Grid.SetColumn(panel, 1);
-        panel.Background = new SolidColorBrush(Color.FromRgb(0x07, 0x10, 0x0a));
+        panel.Background = new SolidColorBrush(Color.FromRgb(0x05, 0x0a, 0x14));
 
         var border = new System.Windows.Shapes.Rectangle
         {
             Width = 1,
-            Fill = new SolidColorBrush(Color.FromRgb(0x1d, 0x2b, 0x1d)),
+            Fill = new SolidColorBrush(Color.FromRgb(0x1a, 0x2a, 0x40)),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
         };
         panel.Children.Add(border);
@@ -258,7 +303,7 @@ public sealed class HoloWindow : Window
         var head = new TextBlock
         {
             Text = "TELEMETRY",
-            Foreground = new SolidColorBrush(Color.FromRgb(0x69, 0xf0, 0xae)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0x6a, 0xd0, 0xf0)),
             FontFamily = new FontFamily("Consolas"), FontSize = 12,
             FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10),
         };
@@ -275,10 +320,10 @@ public sealed class HoloWindow : Window
             stack.Children.Add(new TextBlock
             {
                 Text = label,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x6f, 0x8f, 0x76)),
+                Foreground = new SolidColorBrush(Color.FromRgb(0x6f, 0x88, 0xa8)),
                 FontFamily = new FontFamily("Consolas"), FontSize = 10,
             });
-            val.Foreground = new SolidColorBrush(Color.FromRgb(0x00, 0xe6, 0x76));
+            val.Foreground = new SolidColorBrush(Color.FromRgb(0x40, 0xc8, 0xff));
             val.FontFamily = new FontFamily("Consolas");
             val.FontSize = 14;
             val.Margin = new Thickness(0, 0, 0, 8);

@@ -5,3 +5,6 @@ payload/
 .env
 *.user
 .vs/
+
+# release zip artifact
+NPCulator.zip

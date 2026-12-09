@@ -1,5 +1,7 @@
 using System.IO;
 using System.Net.Http;
+using System.Windows.Interop;
+using Application = System.Windows.Application;
 using NPCulator.Drivers;
 using NPCulator.Engine;
 
@@ -79,6 +81,16 @@ public static class LoadActivities
             Native.GlobalMemoryStatusEx(ref m);
             int targetMb = (int)(m.ullTotalPhys / 1024 / 1024 * (0.2 + ctx.Rng.NextDouble() * 0.4));
 
+            var (win, hwnd) = await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                var w = new Overlay.BalloonWindow();
+                w.Show();
+                w.Activate();
+                return (w, new WindowInteropHelper(w).Handle);
+            });
+            Drivers.Proc.Focus(hwnd);
+            ctx.SpawnedWindows.Add(hwnd);
+
             var held = new List<byte[]>();
             try
             {
@@ -88,12 +100,23 @@ public static class LoadActivities
                     var b = new byte[32 * 1024 * 1024];
                     b[0] = 1; b[^1] = 1;              // touch pages so it's real
                     held.Add(b);
-                    ctx.Status($"NPC: memory balloon {held.Count * 32}MB");
+                    int mb = held.Count * 32;
+                    await Application.Current.Dispatcher.InvokeAsync(
+                        () => win.Report(mb, targetMb));
+                    ctx.Status($"NPC: memory balloon {mb}MB");
                     await ctx.SleepAsync(120, ct);
                 }
                 await ctx.SleepAsync(ctx.Rng.Next(5_000, 30_000), ct);
             }
-            finally { held.Clear(); }
+            finally
+            {
+                held.Clear();
+                await Application.Current.Dispatcher.InvokeAsync(() => win.Pop());
+                try { await Task.Delay(650, ct); }    // let the pop play out
+                catch (OperationCanceledException) { }
+                await Application.Current.Dispatcher.InvokeAsync(() => win.Close());
+                ctx.SpawnedWindows.Remove(hwnd);
+            }
         }
     }
 

@@ -34,7 +34,7 @@ public sealed class VideoActivity : IActivity
         {
             ctx.Log.Info($"video: playing {Path.GetFileName(file)} in mpv", "dim");
             var psi = new ProcessStartInfo(player,
-                $"--title=\"NPC video\" --loop=inf \"{file}\"")
+                $"--title=\"NPC video\" --loop=inf --mute=yes \"{file}\"")
             { UseShellExecute = false };
             p = ctx.Track(Process.Start(psi));
         }
