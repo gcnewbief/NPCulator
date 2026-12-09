@@ -90,7 +90,12 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
   `FakeNetHost` set and browse its server.
 - **LibreOffice gets an isolated profile** (`-env:UserInstallation`) and is
   hard-killed at activity end — the kill + `--norestore` pair is deliberate
-  (unclean-shutdown coverage without recovery-dialog stalls). The profile is
+  (unclean-shutdown coverage without recovery-dialog stalls).
+- **Launch `soffice.bin`, never `soffice.exe`.** The .exe is a launcher stub
+  that spawns .bin and never owns a window — WaitMainWindowAsync polls the
+  stub, times out ("never showed a window"), and Kill(true) takes the whole
+  tree (Writer included) down with it. `FindSofficeBin()` resolves the real
+  binary so window-wait/dialog-scan/kill all hit the right PID. The profile is
   pre-seeded (`registrymodifications.xcu`) with FirstRun/ShowTipOfTheDay/
   AutoCheckEnabled=false — otherwise LO's first-run wizard and the online
   updater hijack scripted sessions (seen on the bench machine).

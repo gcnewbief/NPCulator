@@ -32,7 +32,8 @@ public sealed class TypingActivity : IActivity
         if (useLo)
         {
             app = "libreoffice";
-            proc = ctx.Track(Proc.Start(soffice!, LibreOffice.WriterArgs()));
+            proc = ctx.Track(Proc.Start(LibreOffice.FindSofficeBin()!,
+                LibreOffice.WriterArgs()));
         }
         else if (useWordpad)
         {
@@ -57,7 +58,7 @@ public sealed class TypingActivity : IActivity
             return;
         }
 
-        var hwnd = await Proc.WaitMainWindowAsync(proc, 15000, ct);
+        var hwnd = await Proc.WaitMainWindowAsync(proc, useLo ? 30000 : 15000, ct);
         if (hwnd == IntPtr.Zero)
         {
             ctx.Log.Info($"{app} never showed a window", "orange");

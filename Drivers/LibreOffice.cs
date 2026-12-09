@@ -30,6 +30,20 @@ public static class LibreOffice
         return null;
     }
 
+    /// <summary>The real app binary, not the launcher stub. soffice.exe just
+    /// spawns soffice.bin and the tracked Process never owns the window —
+    /// bench symptom: Writer visibly opened but WaitMainWindowAsync timed out
+    /// and the activity killed the tree ("never showed a window"). Launch the
+    /// .bin directly so window-wait, dialog dismissal and the kill all target
+    /// the window-owning PID. Same args as soffice.exe.</summary>
+    public static string? FindSofficeBin()
+    {
+        var exe = FindSoffice();
+        if (exe is null) return null;
+        var bin = Path.Combine(Path.GetDirectoryName(exe)!, "soffice.bin");
+        return File.Exists(bin) ? bin : exe;
+    }
+
     /// <summary>Seed the isolated profile so LO's first-run wizard, Tip of the
     /// Day and the online-update check never hijack a scripted session —
     /// the updater dialog is exactly what blocked the bench machine.</summary>
