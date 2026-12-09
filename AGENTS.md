@@ -133,9 +133,16 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
 - Default pick is **seeded weighted random** (persona weights + repeat
   penalty). `--sequence` switches to a constant loop through the activity
   list in order; `--loops N` stops the run after N actions (either mode).
-  Run end writes `report.txt` + `report.json` — a stability cert with
-  verdict (PASS/ATTENTION/FAIL), per-activity counts/secs/errors, sensor
-  extremes, NIC drops and the findings list.
+  Run end writes `report.txt` + `report.json` + `report.pdf` — a stability
+  cert with verdict (PASS/ATTENTION/FAIL), per-activity counts/secs/errors,
+  sensor extremes, NIC drops and the findings list. The PDF is QuestPDF in
+  the GC-report house style (navy bands/teal stripe, verdict callout,
+  traffic-light KPI tiles); QuestPDF ≥2026.9 ignores system fonts so Arial
+  is registered from %WINDIR%\Fonts with bundled-Lato fallback. A PDF
+  failure drops `report-pdf-error.txt` instead of breaking the cert.
+- CookieKiller scans only the browser's UIA `ControlType.Document` subtree —
+  the window tree includes tab-strip Close buttons; invoking one kills the
+  tab. "close" is deliberately not a weak consent label.
 - WPF windows owned by the app (PongWindow, HoloWindow) must be created/
   read/closed on the **UI Dispatcher** — touching `WindowInteropHelper`
   or WPF properties from the scheduler thread throws "different thread
