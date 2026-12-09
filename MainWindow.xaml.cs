@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private volatile bool _paused;
     private volatile bool _stopping;
     private readonly string? _onlyActivity;
+    private string? _pin;            // GUI "run one" pin — null = normal mix
 
     public MainWindow()
     {
@@ -80,6 +81,8 @@ public partial class MainWindow : Window
         //      window is up, for remote/bench use.
         var args = Environment.GetCommandLineArgs();
         _onlyActivity = ArgValue(args, "--only");
+        _pin = _onlyActivity;
+        BuildActivityRow();
         if (args.Contains("--autorun"))
         {
             if (ArgValue(args, "--seed") is { } sv) SeedBox.Text = sv;
@@ -238,12 +241,55 @@ public partial class MainWindow : Window
         StartBtn.IsEnabled = false;
         StopBtn.IsEnabled = true;
 
-        var sched = new Scheduler(_ctx, _onlyActivity);
+        var sched = new Scheduler(_ctx, _pin);
         _runTask = Task.Run(async () =>
         {
             try { await sched.RunAsync(_runCts.Token); }
             catch (OperationCanceledException) { }
         });
+    }
+
+    /// <summary>"run one" buttons — pin the run to a single activity
+    /// (restart the run if one's going), or back to the normal mix.</summary>
+    private void BuildActivityRow()
+    {
+        (string id, string label)[] acts =
+        {
+            ("typing", "typing"), ("browse", "browse"), ("video", "video"),
+            ("craft", "craft"), ("game", "pong"), ("holo", "holo"),
+            ("files", "files"), ("windows", "windows"), ("compute", "compute"),
+            ("disk", "disk"), ("memory", "balloon"), ("download", "download"),
+            ("idle", "idle"),
+        };
+        foreach (var (id, label) in acts)
+        {
+            var b = new System.Windows.Controls.Button
+            {
+                Content = label, Tag = id, FontSize = 11,
+                Padding = new Thickness(10, 1, 10, 1),
+                Margin = new Thickness(0, 4, 6, 4),
+            };
+            b.Click += async (_, _) => await PinAndRun(id);
+            ActRow.Children.Add(b);
+        }
+        var mix = new System.Windows.Controls.Button
+        {
+            Content = "« mixed »", FontSize = 11,
+            Padding = new Thickness(10, 1, 10, 1),
+            Margin = new Thickness(0, 4, 0, 4),
+            Foreground = (Brush)FindResource("Teal"),
+        };
+        mix.Click += async (_, _) => await PinAndRun(null);
+        ActRow.Children.Add(mix);
+    }
+
+    private async Task PinAndRun(string? id)
+    {
+        _pin = id;
+        if (_stopping) return;                    // a stop is mid-flight
+        if (_runTask is { IsCompleted: false })
+            await StopRun(id == null ? "switching to mixed" : $"switching to {id}");
+        await StartRun();
     }
 
     private async Task StopRun(string why)

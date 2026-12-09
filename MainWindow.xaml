@@ -34,6 +34,7 @@
         <Border Grid.Row="1" Background="{StaticResource Panel}" CornerRadius="6"
                 BorderBrush="{StaticResource Border}" BorderThickness="1"
                 Padding="10" Margin="0,0,0,8">
+            <StackPanel>
             <WrapPanel VerticalAlignment="Center">
                 <Button x:Name="StartBtn" Content="▶ START" Width="110"
                         Foreground="{StaticResource Green}" Margin="0,4,10,4"/>
@@ -62,6 +63,12 @@
                           Foreground="{StaticResource Text}" VerticalAlignment="Center"
                           Margin="0,4,0,4"/>
             </WrapPanel>
+            <WrapPanel VerticalAlignment="Center" Margin="0,2,0,0">
+                <TextBlock Text="run one" Foreground="{StaticResource Dim}"
+                           VerticalAlignment="Center" Margin="0,4,8,4"/>
+                <WrapPanel x:Name="ActRow"/>
+            </WrapPanel>
+            </StackPanel>
         </Border>
 
         <!-- stat tiles -->

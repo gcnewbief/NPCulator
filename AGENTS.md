@@ -124,6 +124,10 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
 - `MSLLHOOKSTRUCT`/`KBDLLHOOKSTRUCT` flag checks: read `flags`, not
   `dwExtraInfo` (extra info is what our *own* injected input could carry,
   but the flag is the reliable discriminator).
+- Dashboard "run one" buttons pin the run to one activity (`_pin`,
+  same mechanism as `--only`; click while running = stop+restart).
+  The scheduler filters `_acts` at construction — mid-run switches are
+  full restarts, so each stint gets its own run dir + report.
 - `--only <activity-id>` forces a single activity (repeat penalty off) —
   e.g. `--autorun --only craft --minutes 10` for a targeted soak.
 - Default pick is **seeded weighted random** (persona weights + repeat
