@@ -65,6 +65,77 @@ public static class Proc
         }
     }
 
+    /// <summary>Focus hwnd and verify it actually became the foreground
+    /// window — SetForegroundWindow can silently lose to foreground-lock,
+    /// and typing without this check injects into whatever IS foreground
+    /// (seen: NPC typing a paragraph into the IDE).</summary>
+    public static async Task<bool> EnsureForegroundAsync(IntPtr hwnd,
+        int timeoutMs, CancellationToken ct)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < until)
+        {
+            if (!IsWindow(hwnd)) return false;
+            if (GetForegroundWindow() == hwnd) return true;
+            Focus(hwnd);
+            try { await Task.Delay(250, ct); }
+            catch (OperationCanceledException) { return false; }
+        }
+        return GetForegroundWindow() == hwnd;
+    }
+
+    /// <summary>Visible top-level windows owned by pid, excluding one hwnd —
+    /// used to find modal dialogs blocking the main window.</summary>
+    public static List<IntPtr> ProcessWindows(uint pid, IntPtr except)
+    {
+        var found = new List<IntPtr>();
+        EnumWindows((h, _) =>
+        {
+            if (h != except && IsWindowVisible(h))
+            {
+                GetWindowThreadProcessId(h, out uint wpid);
+                if (wpid == pid) found.Add(h);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    public static string WindowTitle(IntPtr hwnd)
+    {
+        var sb = new System.Text.StringBuilder(256);
+        GetWindowTextW(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    /// <summary>Dismiss modal dialogs owned by the process (missing-fonts,
+    /// tips, update nags): focus each extra window and send Esc, then Enter —
+    /// CAD/office apps accept either. Two passes, then verify gone.</summary>
+    public static async Task<int> DismissDialogsAsync(Process p, IntPtr mainHwnd,
+        InputDriver input, CancellationToken ct)
+    {
+        int dismissed = 0;
+        for (int pass = 0; pass < 2 && !p.HasExited; pass++)
+        {
+            var dlgs = ProcessWindows((uint)p.Id, mainHwnd);
+            if (dlgs.Count == 0) break;
+            foreach (var d in dlgs)
+            {
+                Focus(d);
+                try
+                {
+                    await input.KeyAsync(0x1B, ct);          // Esc
+                    await Task.Delay(350, ct);
+                    if (IsWindow(d)) { Focus(d); await input.KeyAsync(0x0D, ct); } // Enter
+                    await Task.Delay(350, ct);
+                }
+                catch (OperationCanceledException) { return dismissed; }
+                if (!IsWindow(d)) dismissed++;
+            }
+        }
+        return dismissed;
+    }
+
     /// <summary>WM_CLOSE → wait → kill fallback. Kills are logged by callers.</summary>
     public static async Task CloseGracefullyAsync(Process p, int waitMs = 4000)
     {

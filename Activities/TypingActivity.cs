@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using NPCulator.Drivers;
 using NPCulator.Engine;
+using static NPCulator.Drivers.Native;
 
 namespace NPCulator.Activities;
 
@@ -68,10 +69,23 @@ public sealed class TypingActivity : IActivity
         await ctx.SleepAsync(1600, ct);  // window-settle — first chars were
         Proc.Focus(hwnd);              // being eaten at 900ms; focus twice
         await ctx.SleepAsync(300, ct);
+        await Proc.DismissDialogsAsync(proc, hwnd, ctx.Input, ct);
+
+        // verify foreground before every burst — after a human pause or a
+        // stolen focus, SendInput lands in whatever window the user is in
+        async Task<bool> GuardAsync()
+        {
+            if (GetForegroundWindow() == hwnd) return true;
+            await Proc.DismissDialogsAsync(proc, hwnd, ctx.Input, ct);
+            if (await Proc.EnsureForegroundAsync(hwnd, 6000, ct)) return true;
+            ctx.Log.Info($"{app} lost foreground — input aborted", "orange");
+            return false;
+        }
 
         int paras = ctx.Rng.Next(1, 4);
         for (int i = 0; i < paras; i++)
         {
+            if (!await GuardAsync()) return;
             var text = Corpus.Paragraphs[ctx.Rng.Next(Corpus.Paragraphs.Length)];
             ctx.Status($"NPC: typing in {app} (paragraph {i + 1}/{paras})");
             await ctx.Input.TypeTextAsync(text, ctx.Rng, ct,

@@ -73,6 +73,10 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] internal static extern IntPtr SetActiveWindow(IntPtr hWnd);
     [DllImport("user32.dll")] internal static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowTextW(IntPtr hWnd, System.Text.StringBuilder text, int count);
+    internal delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] internal static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
     internal const int SW_RESTORE = 9, SW_MINIMIZE = 6, SW_MAXIMIZE = 3;
     internal const uint WM_CLOSE = 0x0010;

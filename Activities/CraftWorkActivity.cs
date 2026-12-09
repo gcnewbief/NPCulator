@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using NPCulator.Drivers;
 using NPCulator.Engine;
 using static NPCulator.Drivers.Native;
@@ -55,6 +56,22 @@ public sealed class CraftWorkActivity : IActivity
         Proc.Focus(hwnd);
         await ctx.SleepAsync(1500, ct);   // let first-run dialogs settle
 
+        // modals block the main window (wordcraft's missing-fonts prompt
+        // etc.) — dismiss before trusting any input
+        int dlg = await Proc.DismissDialogsAsync(p, hwnd, ctx.Input, ct);
+        if (dlg > 0) ctx.Log.Info($"craft: dismissed {dlg} dialog(s) in {app}", "dim");
+
+        // never type unless our window is actually foreground — focus can
+        // silently lose to foreground-lock and then SendInput lands in the
+        // IDE/desktop (seen live)
+        if (!await Proc.EnsureForegroundAsync(hwnd, 8000, ct))
+        {
+            ctx.Log.Info($"{app} never took foreground — skipping input", "orange");
+            await Proc.CloseGracefullyAsync(p);
+            ctx.Spawned.Remove(p);
+            return;
+        }
+
         // the window has focus but the caret isn't in the page yet — click
         // the document body first or the typing goes nowhere (wordcraft)
         if (app is "wordcraft" or "cadcraft")
@@ -67,12 +84,27 @@ public sealed class CraftWorkActivity : IActivity
         }
 
         ctx.Status($"NPC: working in {app}");
+
+        // after a human pause (or a late modal) focus can be somewhere else —
+        // re-verify before every input burst or we type into the wrong window
+        async Task<bool> GuardAsync()
+        {
+            if (GetForegroundWindow() == hwnd) return true;
+            int d = await Proc.DismissDialogsAsync(p, hwnd, ctx.Input, ct);
+            if (d > 0)
+                ctx.Log.Info($"craft: dismissed {d} dialog(s) in {app}", "dim");
+            if (await Proc.EnsureForegroundAsync(hwnd, 6000, ct)) return true;
+            ctx.Log.Info($"{app} lost foreground — input aborted (typing would land elsewhere)", "orange");
+            return false;
+        }
+
         switch (app)
         {
             case "wordcraft":
                 int paras = ctx.Rng.Next(1, 3);
                 for (int i = 0; i < paras; i++)
                 {
+                    if (!await GuardAsync()) return;
                     await ctx.Input.TypeTextAsync(
                         Corpus.Paragraphs[ctx.Rng.Next(Corpus.Paragraphs.Length)],
                         ctx.Rng, ct, wpm: 40 + ctx.Rng.Next(35));
@@ -86,6 +118,7 @@ public sealed class CraftWorkActivity : IActivity
                 int cells = ctx.Rng.Next(15, 60);
                 for (int i = 0; i < cells; i++)
                 {
+                    if (i % 10 == 0 && !await GuardAsync()) return;
                     // numbers, sometimes a formula-looking string
                     string cell = ctx.Rng.NextDouble() < 0.1
                         ? $"={ctx.Rng.Next(1, 50)}+{ctx.Rng.Next(1, 50)}"
@@ -99,19 +132,54 @@ public sealed class CraftWorkActivity : IActivity
                 break;
 
             case "cadcraft":
-                // canvas-ish mouse work: drags + clicks inside the window rect
+                // actually draw shapes: type the command alias (cadcraft's
+                // command line picks it up like AutoCAD) then pick points
+                // on the canvas — rec/circle/line, real visible drawing
                 GetWindowRect(hwnd, out var r);
-                int gestures = ctx.Rng.Next(6, 18);
-                for (int i = 0; i < gestures; i++)
+                int cl = r.Left + (r.Right - r.Left) / 3;
+                int ctr = r.Top + (r.Bottom - r.Top) / 3;
+                int cw = (r.Right - r.Left) / 3, ch = (r.Bottom - r.Top) / 3;
+                int shapes = ctx.Rng.Next(3, 7);
+                for (int i = 0; i < shapes; i++)
                 {
-                    int x = r.Left + (r.Right - r.Left) / 4
-                        + ctx.Rng.Next((r.Right - r.Left) / 2);
-                    int y = r.Top + (r.Bottom - r.Top) / 4
-                        + ctx.Rng.Next((r.Bottom - r.Top) / 2);
-                    await ctx.Input.MouseMoveToAsync(x, y, ct);
-                    if (ctx.Rng.NextDouble() < 0.5)
-                        await ctx.Input.ClickAsync(ct);
-                    await ctx.SleepAsync(ctx.Rng.Next(300, 1200), ct);
+                    if (!await GuardAsync()) return;
+                    int x1 = cl + ctx.Rng.Next(cw), y1 = ctr + ctx.Rng.Next(ch);
+                    int x2 = cl + ctx.Rng.Next(cw), y2 = ctr + ctx.Rng.Next(ch);
+                    switch (ctx.Rng.Next(3))
+                    {
+                        case 0:     // rectangle — type rec, drag corner→corner
+                            await ctx.Input.TypeTextAsync("rec", ctx.Rng, ct, wpm: 55);
+                            await ctx.Input.KeyAsync(0x0D, ct);
+                            await ctx.SleepAsync(500, ct);
+                            await ctx.Input.MouseMoveToAsync(x1, y1, ct);
+                            await ctx.Input.MouseBtnAsync(MOUSEEVENTF_LEFTDOWN);
+                            await ctx.Input.MouseMoveToAsync(x2, y2, ct, steps: 22);
+                            await ctx.Input.MouseBtnAsync(MOUSEEVENTF_LEFTUP);
+                            break;
+                        case 1:     // circle — type c, click centre then edge
+                            await ctx.Input.TypeTextAsync("c", ctx.Rng, ct, wpm: 55);
+                            await ctx.Input.KeyAsync(0x0D, ct);
+                            await ctx.SleepAsync(500, ct);
+                            await ctx.Input.MouseMoveToAsync(x1, y1, ct);
+                            await ctx.Input.ClickAsync(ct);
+                            await ctx.SleepAsync(300, ct);
+                            await ctx.Input.MouseMoveToAsync(
+                                x1 + 30 + ctx.Rng.Next(60), y1, ct);
+                            await ctx.Input.ClickAsync(ct);
+                            break;
+                        default:    // line — type l, click, click, Esc
+                            await ctx.Input.TypeTextAsync("l", ctx.Rng, ct, wpm: 55);
+                            await ctx.Input.KeyAsync(0x0D, ct);
+                            await ctx.SleepAsync(500, ct);
+                            await ctx.Input.MouseMoveToAsync(x1, y1, ct);
+                            await ctx.Input.ClickAsync(ct);
+                            await ctx.SleepAsync(250, ct);
+                            await ctx.Input.MouseMoveToAsync(x2, y2, ct, steps: 18);
+                            await ctx.Input.ClickAsync(ct);
+                            await ctx.Input.KeyAsync(0x1B, ct);   // end the command
+                            break;
+                    }
+                    await ctx.SleepAsync(ctx.Rng.Next(400, 1100), ct);
                 }
                 break;
         }
@@ -164,8 +232,24 @@ public sealed class CraftWorkActivity : IActivity
                 args = $"convert \"{csv}\" \"{path}\"";
                 break;
             case "cadcraft":
+                // a quick schematic rig: border, two bays, a bore circle,
+                // section line, label — seeded jitter keeps each file unique
                 path = $"{dir}\\npc-craft-{tag}.dxf";
-                args = $"sample floorplan \"{path}\"";
+                int j = ctx.Rng.Next(-6, 7);
+                int bays = ctx.Rng.Next(2, 5);
+                var cmds = new StringBuilder(
+                    "run --metric ");
+                cmds.Append("--cmd \"rectang {\\\"p1\\\":[0,0],\\\"p2\\\":[160,100]}\" ");
+                for (int b = 1; b < bays; b++)
+                {
+                    int bx = 160 * b / bays;
+                    cmds.Append($"--cmd \"line {{\\\"points\\\":[[{bx},0],[{bx},100]]}}\" ");
+                }
+                cmds.Append($"--cmd \"circle {{\\\"center\\\":[80,{50 + j}],\\\"radius\\\":{18 + ctx.Rng.Next(4, 14)}}}\" ");
+                cmds.Append($"--cmd \"polygon {{\\\"sides\\\":6,\\\"center\\\":[30,{30 + j}],\\\"radius\\\":14}}\" ");
+                cmds.Append($"--cmd \"dimlinear {{\\\"p1\\\":[0,0],\\\"p2\\\":[160,0],\\\"at\\\":[80,-14]}}\" ");
+                cmds.Append($"--cmd \"text {{\\\"at\\\":[6,108],\\\"text\\\":\\\"NPC TEST RIG {tag}\\\",\\\"height\\\":7}}\" ");
+                args = cmds.Append($"--save \"{path}\"").ToString();
                 break;
             default:
                 return null;

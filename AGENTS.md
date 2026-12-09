@@ -146,7 +146,20 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
   opens a template start screen that eats typing; `wordcraft.exe doc.docx`
   goes straight into the editor. `CraftWorkActivity` pre-builds the doc via
   each app's `-cli.exe` (`run --cmd file.new/--save`, `convert csv→xlsx`,
-  `sample floorplan`) so files carry real content even if the GUI save is
-  flaky. Click into the document body before typing — window focus alone
+  cadcraft `run --cmd "rectang {json}"` — note `id {json}` space-separated,
+  not `id={json}`) so files carry real content even if the GUI save is
+  flaky. cadcraft draws in-session too: type the command alias (`rec`,
+  `c`, `l`) then pick canvas points — AutoCAD-style command line.
+  Click into the document body before typing — window focus alone
   does not place the caret. PowerShell `SendKeys` does NOT reach these
   winit apps; real `SendInput` (scan-code path) does.
+- **Never SendInput without verifying foreground.** The human-pause gate
+  blocks `SleepAsync`, but after the gate releases the target window may
+  no longer be foreground (user clicked elsewhere / modal stole focus) —
+  the next keystroke lands in the IDE/desktop (seen live: corpus text in
+  the IDE chat). Activities that type/click into an external window call
+  a `GuardAsync()` per burst: `GetForegroundWindow()==hwnd` → else
+  `Proc.DismissDialogsAsync` (Esc then Enter on each process-owned
+  window — kills wordcraft's missing-fonts modal etc.) →
+  `Proc.EnsureForegroundAsync` → abort input if still not foreground.
+  `MouseMoveToAsync` uses the gate-aware `_delay`, not `Task.Delay`.

@@ -89,7 +89,7 @@ public sealed class InputDriver
             Native.SetCursorPos(
                 from.x + (int)((x - from.x) * t),
                 from.y + (int)((y - from.y) * t));
-            await Task.Delay(12, ct);
+            await _delay(12, ct);   // gate-aware — pauses under human input
         }
     }
 
@@ -98,6 +98,14 @@ public sealed class InputDriver
         var down = Mouse(Native.MOUSEEVENTF_LEFTDOWN);
         var up = Mouse(Native.MOUSEEVENTF_LEFTUP);
         Native.SendInput(2, new[] { down, up }, System.Runtime.InteropServices.Marshal.SizeOf<Native.INPUT>());
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Single button event — compose a drag with MouseMoveToAsync.</summary>
+    public Task MouseBtnAsync(uint flags)
+    {
+        var e = Mouse(flags);
+        Native.SendInput(1, new[] { e }, System.Runtime.InteropServices.Marshal.SizeOf<Native.INPUT>());
         return Task.CompletedTask;
     }
 
