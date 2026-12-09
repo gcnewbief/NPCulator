@@ -26,7 +26,18 @@ public static class PawnIo
                     if (k != null) return true;
                 }
                 catch { }
-            return false;
+            // fallback: driver staged in the DriverStore (PawnIO.sys lives under
+            // pawnio.inf_* there, NOT System32\drivers) — catches a broken/missing
+            // Uninstall entry on a machine where the driver was dropped manually
+            try
+            {
+                var ds = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    @"System32\DriverStore\FileRepository");
+                return Directory.Exists(ds)
+                    && Directory.GetDirectories(ds, "pawnio.inf_*").Length > 0;
+            }
+            catch { return false; }
         }
     }
 

@@ -106,8 +106,14 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
 - **Thermal = LibreHardwareMonitorLib → PawnIO.** Bench machines ship the
   PawnIO driver; LHM 0.9.6 talks to it directly, no admin. Absent driver →
   the bundled installer is offered (ask-first), else temps are null. This
-  dev box has no PawnIO — expect "thermal: no PawnIO" in the log here, and
-  the install prompt at run start.
+  dev box HAS PawnIO installed (Uninstall key present) but this Ryzen
+  Surface returns no CPU temp sensors — log shows "PawnIO present but no
+  CPU temp sensor answered".
+- **`Thermal.Available` only means LHM opened** — it succeeds with no driver
+  and dead sensors, so never gate the PawnIO warning on `!Available`. The
+  run-start prompt keys off `PawnIo.IsInstalled` (Uninstall key both views,
+  fallback = pawnio.inf_* in the DriverStore — NOT System32\drivers). If
+  installed-but-silent, an orange log line warns that temps will read n/a.
 - **Browsing is private-mode.** `Browser.OpenPrivate` maps the UserChoice
   ProgId → private flag (`--incognito`/`--inprivate`/`-private-window`),
   Edge InPrivate fallback — customer browser profiles stay clean.

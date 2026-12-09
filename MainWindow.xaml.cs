@@ -183,15 +183,23 @@ public partial class MainWindow : Window
 
         _thermal = new Thermal();
         _thermal.Open();
-        if (!_thermal.Available && !PawnIo.IsInstalled
-            && PawnIo.BundledInstaller() is not null)
+        // Warn whenever the driver is absent — _thermal.Available only means the
+        // LHM library opened, which succeeds with no driver and null sensors, so
+        // keying the prompt off it made the warning unreachable.
+        if (!PawnIo.IsInstalled)
         {
+            var installer = PawnIo.BundledInstaller();
             var r = System.Windows.MessageBox.Show(this,
                 "The PawnIO driver isn't installed — without it the NPC can't\n" +
                 "read CPU/GPU temperatures (a key thing to watch during a soak).\n\n" +
-                "Install it now? ~3 MB signed driver, UAC prompt follows.",
-                "NPCulator — sensors", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (r == MessageBoxResult.Yes)
+                (installer is not null
+                    ? "Install it now? ~3 MB signed driver, UAC prompt follows."
+                    : "The bundled installer (pawnio\\PawnIO_setup.exe) isn't beside\n" +
+                      "this exe — re-copy the full package, or install PawnIO yourself."),
+                "NPCulator — sensors",
+                installer is not null ? MessageBoxButton.YesNo : MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            if (r == MessageBoxResult.Yes && installer is not null)
             {
                 var rc = await PawnIo.InstallBundledAsync();
                 _log.Info(rc is 0 or 3010
@@ -200,6 +208,11 @@ public partial class MainWindow : Window
                     rc is 0 or 3010 ? "teal" : "orange");
                 _thermal.Open();       // retry with the driver in place
             }
+        }
+        else if (_thermal.CpuTempC() is null)
+        {
+            _log.Info("thermal: PawnIO present but no CPU temp sensor answered — " +
+                      "temps will read n/a in the report", "orange");
         }
         _log.Info(_thermal.Available
             ? "thermal: PawnIO/LHM sensor feed up" : "thermal: no PawnIO — temps unavailable", "dim");
