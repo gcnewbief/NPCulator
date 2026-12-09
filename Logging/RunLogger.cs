@@ -193,6 +193,26 @@ public sealed class RunLogger : IDisposable
             findingList = _findings,
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(Path.Combine(RunDir, "report.json"), json);
+
+        try
+        {
+            ReportPdf.Write(Path.Combine(RunDir, "report.pdf"), new ReportData(
+                verdict, _started, end, seed, persona, mode,
+                ActionCount, ErrorCount, FindingCount,
+                ActionsById.OrderByDescending(k => k.Value)
+                    .Select(k => (k.Key, k.Value, _secsById[k.Key],
+                                  ErrorsById.GetValueOrDefault(k.Key)))
+                    .ToList(),
+                Math.Round(cpuAvg, 1), Math.Round(_cpuMax, 1), Math.Round(_ramMax, 1),
+                Math.Round(_nicMax, 1),
+                _tempMax > double.MinValue ? Math.Round(_tempMax, 1) : (double?)null,
+                nicDrops, nicDowntime.TotalSeconds, _findings));
+        }
+        catch (Exception ex)
+        {
+            UiLine?.Invoke("orange", $"report pdf failed: {ex.Message}");
+            File.WriteAllText(Path.Combine(RunDir, "report-pdf-error.txt"), ex.ToString());
+        }
     }
 
     public void Dispose()

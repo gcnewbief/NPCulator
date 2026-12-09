@@ -14,8 +14,10 @@ public static class CookieKiller
     private static readonly string[] Strong =
         { "accept", "agree", "consent", "allow", "akzeptieren", "zustimmen",
           "accepter", "alle akzeptieren", "accept all", "i understand" };
+    // "close" is deliberately absent — browser chrome exposes tab-strip Close
+    // buttons as UIA buttons, and invoking one kills the tab (seen on the bench).
     private static readonly string[] Weak =
-        { "got it", "ok", "dismiss", "continue", "close", "verstanden", "weiter" };
+        { "got it", "ok", "dismiss", "continue", "verstanden", "weiter" };
 
     /// <summary>Try to click a consent button in hwnd. Runs on a worker with a
     /// timeout because UIA tree walks can stall on heavy pages.</summary>
@@ -32,7 +34,14 @@ public static class CookieKiller
         {
             var win = AutomationElement.FromHandle(hwnd);
             if (win == null) return false;
-            var buttons = win.FindAll(TreeScope.Descendants,
+            // Only scan inside the page document — the window tree also contains
+            // browser chrome (tab strip close buttons, window controls) and
+            // invoking those has real side effects.
+            var doc = win.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty,
+                    ControlType.Document));
+            if (doc == null) return false;
+            var buttons = doc.FindAll(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.ControlTypeProperty,
                     ControlType.Button));
             AutomationElement? fallback = null;

@@ -26,6 +26,7 @@
     <!-- Thermal via the PawnIO driver the bench machines already ship —
          no elevation required. Missing driver degrades to null temps. -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <Resource Include="icon.ico" />
   </ItemGroup>
 
@@ -34,9 +35,7 @@
        pawnio\ installer. ExcludeFromSingleFile keeps them OUT of the apphost
        bundle — otherwise the lone exe bloats by ~500 MB. -->
   <ItemGroup>
-    <Content Include="payload\**" CopyToPublishDirectory="PreserveNewest"
-             ExcludeFromSingleFile="true"
-             TargetPath="%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="payload\**" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" TargetPath="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
