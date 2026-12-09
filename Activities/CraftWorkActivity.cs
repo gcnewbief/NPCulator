@@ -134,17 +134,36 @@ public sealed class CraftWorkActivity : IActivity
             case "cadcraft":
                 // actually draw shapes: type the command alias (cadcraft's
                 // command line picks it up like AutoCAD) then pick points
-                // on the canvas — rec/circle/line, real visible drawing
-                GetWindowRect(hwnd, out var r);
-                int cl = r.Left + (r.Right - r.Left) / 3;
-                int ctr = r.Top + (r.Bottom - r.Top) / 3;
-                int cw = (r.Right - r.Left) / 3, ch = (r.Bottom - r.Top) / 3;
+                // on the canvas — rec/circle/line, real visible drawing.
+                // winit apps can report a helper window as MainWindowHandle
+                // (seen: clicks at (0,0) hit the desktop's Recycle Bin) —
+                // draw on the biggest visible window the process owns.
+                var canvasHwnd = Proc.ProcessWindows((uint)p.Id, IntPtr.Zero)
+                    .Select(w =>
+                    {
+                        GetWindowRect(w, out RECT rr);
+                        return (w, area: (rr.Right - rr.Left) * (rr.Bottom - rr.Top));
+                    })
+                    .OrderByDescending(t => t.area)
+                    .Select(t => t.w).FirstOrDefault(hwnd);
                 int shapes = ctx.Rng.Next(3, 7);
                 for (int i = 0; i < shapes; i++)
                 {
                     if (!await GuardAsync()) return;
-                    int x1 = cl + ctx.Rng.Next(cw), y1 = ctr + ctx.Rng.Next(ch);
-                    int x2 = cl + ctx.Rng.Next(cw), y2 = ctr + ctx.Rng.Next(ch);
+                    GetWindowRect(canvasHwnd, out var r);
+                    int wpx = r.Right - r.Left, hpx = r.Bottom - r.Top;
+                    if (wpx < 400 || hpx < 300)
+                    {
+                        ctx.Log.Info($"cadcraft canvas too small ({wpx}x{hpx}) — skipping draws", "orange");
+                        break;
+                    }
+                    // middle band with generous margins — clicks must never
+                    // hit title bar, toolbars or resize edges
+                    int cl = r.Left + (int)(wpx * 0.25);
+                    int ct2 = r.Top + (int)(hpx * 0.40);
+                    int cw = (int)(wpx * 0.50), ch = (int)(hpx * 0.35);
+                    int x1 = cl + ctx.Rng.Next(cw), y1 = ct2 + ctx.Rng.Next(ch);
+                    int x2 = cl + ctx.Rng.Next(cw), y2 = ct2 + ctx.Rng.Next(ch);
                     switch (ctx.Rng.Next(3))
                     {
                         case 0:     // rectangle — type rec, drag corner→corner
