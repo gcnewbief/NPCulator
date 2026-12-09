@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Windows.Interop;
 using Application = System.Windows.Application;
 using NPCulator.Drivers;
@@ -140,14 +141,17 @@ public static class LoadActivities
 
         public async Task RunAsync(NpcContext ctx, CancellationToken ct)
         {
+            var dead = new HashSet<string>();     // hosts that failed DNS this action
             int fetches = ctx.Rng.Next(3, 10);
             for (int i = 0; i < fetches; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 bool wan = ctx.Net.State == Net.NicState.Online;
                 var mirrors = new[] { ctx.Cfg.WanDownloadUrl }
-                    .Concat(WanFallbacks).ToArray();
-                string url = wan
+                    .Concat(WanFallbacks)
+                    .Where(u => !dead.Contains(new Uri(u).Host))
+                    .ToArray();               // dead DNS hosts stay skipped
+                string url = wan && mirrors.Length > 0
                     ? mirrors[(i + ctx.Rng.Next(mirrors.Length)) % mirrors.Length]
                     : $"{ctx.FakeNet.BaseUrl}/blob?size={ctx.Rng.Next(8, 64) * 1024 * 1024}";
                 ctx.Status($"NPC: download {i + 1}/{fetches} ({(wan ? "wan" : "fake-net")})");
@@ -171,7 +175,20 @@ public static class LoadActivities
                     ctx.Log.Info($"download {got / 1024 / 1024}MB at {mbps:0.0}MB/s", "dim");
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception e) { ctx.Log.Info($"download: {e.Message}", "orange"); }
+                catch (Exception e)
+                {
+                    var se = e as SocketException
+                        ?? e.InnerException as SocketException;
+                    if (se?.SocketErrorCode is SocketError.HostNotFound
+                        or SocketError.NoData)
+                    {
+                        dead.Add(new Uri(url).Host);
+                        ctx.Log.Info(
+                            $"download: DNS failed for {new Uri(url).Host} — skipping it",
+                            "orange");
+                    }
+                    else ctx.Log.Info($"download: {e.Message}", "orange");
+                }
                 await ctx.SleepAsync(ctx.Rng.Next(500, 3000), ct);
             }
         }
