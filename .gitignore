@@ -8,3 +8,4 @@ payload/
 
 # release zip artifact
 NPCulator.zip
+*.msi

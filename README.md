@@ -1,55 +1,79 @@
 # NPCulator
 
-A virtual user for laptop soak testing. Press START and a scripted "NPC"
-visibly uses the machine — typing documents, browsing the web, watching
-video, juggling files and windows, and occasionally just sitting there —
-because some faults only appear once a real person starts using a laptop.
+A laptop soak tester: a scripted **NPC visibly uses the machine** — types documents,
+browses, watches video, juggles files and windows, works the craft apps, and applies
+compute/disk/memory/network load — to surface the intermittent faults that only show
+up under real use (thermal shutdowns, NIC drops, stalls, crashes).
 
-Leave it running on the bench. Everything it does is logged, so when a
-fault surfaces you can see exactly what the machine was doing at the time.
+WPF · `net10.0-windows` · self-contained single-file exe — **no .NET install needed**
+on the bench machine.
 
-## What it does
-
-- **Visible simulation** — real SendInput keystrokes (with typos and
-  backspaces), real apps: Notepad/WordPad/LibreOffice, bundled ArtCraft
-  apps (wordcraft/gridcraft/cadcraft), Explorer, the default video player
-- **Private browsing** — sites open in the default browser's private
-  mode (InPrivate/Incognito), keeping customer profiles clean
-- **Personas** — `office`, `browsy`, `couch`, `chaos` weight the activity mix;
-  a seeded RNG makes any run exactly replayable (`seed` box)
-- **Load events** — CPU bursts, RAM balloon, disk churn, sustained downloads
-- **Network smarts** — browses real sites while the WAN is up, falls back to a
-  built-in fake internet when it drops, and *logs every dropout as a finding*
-- **Fault watching** — polls the Event Log for WHEA/disk/crash/thermal entries,
-  snapshots CPU/RAM/battery/NIC metrics plus CPU/GPU temps via PawnIO +
-  LibreHardwareMonitor on machines that ship the driver, periodic screenshots
-- **Polite** — pauses automatically when a real human touches the machine;
-  three real Esc presses = panic stop
-
-## Output
-
-Each run writes `%LOCALAPPDATA%\NPCulator\runs\<stamp>-seed<n>\`:
-
-- `events.jsonl` — every action, metric snapshot, NIC transition, finding
-- `screenshots\` — timed captures
-- `summary.txt` — uptime, per-activity counts, NIC downtime, findings
-
-## Config
-
-`%LOCALAPPDATA%\NPCulator\config.json` — URL lists, probe intervals,
-`FakeNetHost` (browse a fake-net served by *another* machine so loopback
-isn't hiding a bad NIC), `MaxRunMinutes`, screenshot cadence.
-
-## Building
-
-.NET 10 SDK, self-contained single file:
+## Quick start
 
 ```
-py fetch-craft.py                       # bundle wordcraft/gridcraft/cadcraft
-                                        # (optional; skip for a bare exe)
-dotnet publish -c Release -o publish    # → publish\NPCulator.exe [+ craft\]
+NPCulator.exe                          # dashboard — press START
+NPCulator.exe --autorun --minutes 480  # hands-off 8-hour soak
 ```
 
-With a fetched payload the release ships `NPCulator.zip` — exe plus the
-`craft\` folder alongside it. Without one, the exe runs alone and the craft
-activity skips itself.
+A real human touching the machine pauses the NPC automatically (clicks/keys/wheel —
+mouse moves don't count). Triple-Esc is a panic stop.
+
+Every run drops a stamped folder at
+`%LOCALAPPDATA%\NPCulator\runs\<stamp>-seed<N>\` containing:
+
+| File | What it is |
+|------|-----------|
+| `report.pdf` | Print/hand-off stability certificate — verdict, KPI tiles, tables |
+| `report.txt` / `report.json` | Same verdict, text + machine-readable |
+| `summary.txt` | Quick counts/uptime |
+| `events.jsonl` | Full timestamped journal — correlate a fault with "what was it doing at 14:32" |
+| `screenshots\` | Timed desktop captures |
+
+Verdicts: **PASS — stable** / **ATTENTION — activity errors** / **FAIL — findings recorded**.
+
+## Flags
+
+```
+--autorun            start immediately
+--seed N             seeded RNG — same seed + persona replays the same run
+--minutes N          stop after N minutes
+--loops N            stop after N actions
+--sequence           constant in-order loop (default is seeded weighted-random)
+--only <id>          pin the run to one activity (also: dashboard buttons)
+--persona <name>     office · browsy · couch · chaos
+```
+
+Example: `--autorun --sequence --loops 13` = one pass through every activity.
+
+## Activities
+
+`typing` (Notepad/WordPad/LibreOffice Writer) · `browse` (private-mode tabs, cookie
+dismissal, WAN or fake-net) · `video` (bundled mpv, muted) · `craft` (wordcraft /
+gridcraft / cadcraft — real files, real drawing) · `pong` (self-playing, real
+SendInput) · `holo` (3D planet + spectral wave, real GPU frames) · `files` ·
+`windows` · `compute` · `disk` · `balloon` (memory, with an animated steam-pump
+balloon) · `download` · `idle`.
+
+## Payload (the fat stuff, not in this repo)
+
+`py fetch-craft.py` pulls the payload into `payload\` (gitignored, ~840 MB):
+
+- `craft\` — wordcraft / gridcraft / cadcraft portable builds
+- `player\` — portable mpv
+- `pawnio\` — PawnIO driver installer (CPU temps; offered at run start, UAC)
+- `assets\test-video.mp4` — manual drop-in
+
+The published exe embeds the whole .NET runtime; `craft\`/`player\`/`assets\`/`pawnio\`
+sit beside it. `NPCulator.zip` (~465 MB) = exe + payload — unzip anywhere on a bench
+machine and run.
+
+## Build / release
+
+```bash
+export PATH="/c/Users/Gcnewbief/tools/dotnet:$PATH"
+dotnet build
+dotnet publish -c Release -o publish        # self-contained single exe
+py release.py                               # tag + GitHub release + zip upload
+```
+
+Version lives in `<Version>` in `NPCulator.csproj`.

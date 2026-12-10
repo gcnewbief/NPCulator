@@ -13,8 +13,10 @@ public static class Proc
     {
         try
         {
+            // UseShellExecute=false: with shell resolution, soffice.bin is
+            // treated as a .bin *document* (no association → "Open with" picker)
             var psi = new ProcessStartInfo(exe, args)
-            { UseShellExecute = true, WorkingDirectory = workDir ?? "" };
+            { UseShellExecute = false, WorkingDirectory = workDir ?? "" };
             return Process.Start(psi);
         }
         catch { return null; }
