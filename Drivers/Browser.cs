@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using Microsoft.Win32;
 using static NPCulator.Drivers.Native;
 
@@ -12,13 +13,13 @@ namespace NPCulator.Drivers;
 /// </summary>
 public static class Browser
 {
-    private record Rule(string Flag, string? ExeOverride = null);
+    private record Rule(string Flag, bool Cdp = true, string? ExeOverride = null);
 
     private static readonly (string match, Rule rule)[] Known =
     {
         ("chrome",   new Rule("--incognito")),
         ("brave",    new Rule("--incognito")),
-        ("firefox",  new Rule("-private-window")),
+        ("firefox",  new Rule("-private-window", Cdp: false)),
         ("msedge",   new Rule("--inprivate")),
         ("opera",    new Rule("--private")),
         ("vivaldi",  new Rule("--incognito")),
@@ -41,6 +42,45 @@ public static class Browser
         // guaranteed fallback: Edge exists on every Windows 10/11 box
         var edge = Proc.Start("msedge.exe", $"--inprivate \"{url}\"");
         return edge ?? Proc.ShellOpen(url);
+    }
+
+    /// <summary>Open url like <see cref="OpenPrivate"/>, but on Chromium also
+    /// return a live CDP debug port. The browser runs on an ISOLATED profile —
+    /// essential, not just tidy: --remote-debugging-port is silently ignored
+    /// when the flags get handed off to an already-running browser instance,
+    /// and we must never expose a debug socket on the user's real profile.
+    /// The same reason makes the port reusable across pages: later launches
+    /// hand off into our instance and keep the original port.</summary>
+    public static (Process? proc, int? cdpPort) OpenPrivateCdp(string url)
+    {
+        var progId = DefaultProgId();
+        foreach (var (match, rule) in Known)
+        {
+            if (!progId.Contains(match, StringComparison.OrdinalIgnoreCase)) continue;
+            string? exe = rule.ExeOverride ?? ResolveExe(progId);
+            if (exe == null) break;
+            if (!rule.Cdp)
+                return (Proc.Start(exe, $"{rule.Flag} \"{url}\""), null);
+            int port = FreeTcpPort();
+            return (Proc.Start(exe, CdpArgs(rule.Flag, port, url)), port);
+        }
+        int p2 = FreeTcpPort();
+        var edge = Proc.Start("msedge.exe", CdpArgs("--inprivate", p2, url));
+        return edge is null ? (Proc.ShellOpen(url), null) : (edge, p2);
+    }
+
+    private static string CdpArgs(string privateFlag, int port, string url) =>
+        $"{privateFlag} --user-data-dir=\"{Path.Combine(App.DataDir, "npc-browser-profile")}\" " +
+        $"--remote-debugging-port={port} --no-first-run " +
+        $"--no-default-browser-check \"{url}\"";
+
+    private static int FreeTcpPort()
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        int p = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return p;
     }
 
     private static string DefaultProgId()

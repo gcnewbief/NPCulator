@@ -151,7 +151,19 @@ Overlay/    StatusOverlay — always-on-top "NPC: doing X" strip (temp badge
   traffic-light KPI tiles); QuestPDF ≥2026.9 ignores system fonts so Arial
   is registered from %WINDIR%\Fonts with bundled-Lato fallback. A PDF
   failure drops `report-pdf-error.txt` instead of breaking the cert.
-- CookieKiller scans only the browser's UIA `ControlType.Document` subtree —
+- Consent dismissal is **CDP-first** (ConsentKiller): WAN browsing launches
+  via `Browser.OpenPrivateCdp` on an ISOLATED `--user-data-dir` +
+  `--remote-debugging-port` — isolation is required because the flag is
+  silently ignored when the launch hands off to an already-running browser,
+  and a debug socket must never sit on the user's real profile. Flattened
+  `Target.setAutoAttach` + `Page.addScriptToEvaluateOnNewDocument` injects
+  SweepJs into every frame of every tab — cross-origin CMP iframes
+  (Sourcepoint sp_message_*, verified on weather.com) included; inside a
+  CMP-ish frame the ancestor-scope check is skipped (`inCmpFrame`), and
+  `frameElement.src` is SecurityError-guarded. Keep the session open for
+  the whole action — closing the socket un-registers auto-attach.
+- CookieKiller (UIA) remains the fallback for non-Chromium (firefox) or CDP
+  failure: scans only the browser's UIA `ControlType.Document` subtree —
   the window tree includes tab-strip Close buttons; invoking one kills the
   tab. "close" is deliberately not a weak consent label.
 - WPF windows owned by the app (PongWindow, HoloWindow) must be created/
